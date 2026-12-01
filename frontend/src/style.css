@@ -159,7 +159,7 @@ input[type=checkbox] { accent-color: var(--ink); width: 15px; height: 15px; flex
 .search-asterisk { font: 72px/.9 var(--display); color: var(--edit); margin-top: 4px; transform: rotate(-10deg); }
 .search-composer textarea { display: block; background: #b7cf3c40; width: 100%; resize: vertical; min-height: 76px; max-height: 160px; border: 1px solid #22251e20; border-radius: 8px; padding: 12px; font-size: 11px; line-height: 1.75; }
 .search-composer textarea::placeholder { color: #4e5b2eaa; }
-.route-options { display: flex; gap: 8px; margin: 12px 0; }
+.route-options { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .route-options button { display: flex; align-items: center; gap: 3px; height: 28px; padding: 0 10px; font-size: 9px; border-radius: 4px; color: #445122; border: 1px solid #22251e20; }
 .route-options button[aria-pressed=true] { background: var(--ink); color: var(--tape); border-color: var(--ink); }
 .model-inputs { font-size: 9px; }

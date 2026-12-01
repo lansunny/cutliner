@@ -92,10 +92,18 @@ class StudioJobs:
             except Exception:
                 pass  # Storage may be unavailable; live clients still see a terminal state.
 
-    def update(self, key, **values):
+    def update(self, key, *, agent_event=None, **values):
         with self.lock:
-            self.records[key].update(values, updated=time.time())
-            self._save(key)
+            record = self.records[key]
+            changes = {**values, "updated": time.time()}
+            if agent_event is not None:
+                if self.store is None:
+                    raise ValueError("持久化 Agent 事件需要项目数据库")
+                self.store.save_job({**record, **changes}, agent_event=agent_event)
+                record.update(changes)
+            else:
+                record.update(changes)
+                self._save(key)
 
     def submit(self, kind, operation, body, *, source_signature=None, scope=None, requires_cloud=False, retry_of=None):
         if not self.busy.acquire(blocking=False):

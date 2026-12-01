@@ -100,7 +100,7 @@ class VideoFrameEvidence(VideoModel):
     observation: VideoFrameObservation
 
 class ModelIntervalEvidence(VideoModel):
-    modality: Literal["visual", "audio_visual"]
+    modality: Literal["visual", "audio_visual", "dialogue"]
     model_name: str
     label: str
     start_seconds: float = Field(ge=0, allow_inf_nan=False)
@@ -155,7 +155,7 @@ class ClipCandidate(VideoModel):
     anchor_frame_index: int | None = Field(default=None, ge=0)
     evidence_frame_indices: list[int] = Field(default_factory=list)
     observations: list[VideoFrameObservation] = Field(default_factory=list)
-    evidence_source: Literal["visual_observations", "qd_detr", "av_event", "hybrid_neural"] = "visual_observations"
+    evidence_source: Literal["visual_observations", "qd_detr", "av_event", "hybrid_neural", "dialogue", "manual_range"] = "visual_observations"
     model_evidence: list[ModelIntervalEvidence] = Field(default_factory=list)
     retrieval_notes: list[str] = Field(default_factory=list)
     review_priority: int | None = Field(default=None, ge=1)
@@ -170,6 +170,9 @@ class ClipCandidate(VideoModel):
         if self.evidence_source == "visual_observations":
             if self.anchor_frame_index is None or not self.evidence_frame_indices or not self.observations:
                 raise ValueError("视觉观察候选需要实际观察的帧和记录")
+        elif self.evidence_source == "manual_range":
+            if self.model_evidence or self.observations:
+                raise ValueError("手动范围不能冒充模型证据")
         elif not self.model_evidence:
             raise ValueError("神经模型候选需要真实模型区间证据，不能伪造视觉观察")
         return self

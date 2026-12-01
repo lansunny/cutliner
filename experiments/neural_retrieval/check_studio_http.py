@@ -198,7 +198,7 @@ def run_checks(source):
 
         # The original run is deliberately outside seed_library's recent-run glob.
         # Its references must return from persisted job state, not a seed shortcut.
-        body = {"run_id": "archived_fixture", "candidate_id": candidate["candidate_id"], "allow_cloud": True}
+        body = {"run_id": "archived_fixture", "candidate_id": candidate["candidate_id"], "allow_cloud": True, "confirm_export": True}
         # Register one export job so archive/root and actual file are durable.
         status, submitted = request("/api/export", {**body, "start": 7.2, "end": 18.4})
         assert status == 202
@@ -228,7 +228,7 @@ def run_checks(source):
         edits[candidate["candidate_id"]]["start_seconds"] += 1
         save_json(run / "edits.json", edits)
         save_json(folder / "controls.json", {"review": "no_match"})
-        status, submitted = request(f"/api/jobs/{review_id}/retry", {"allow_cloud": True, "start": 0., "end": 1.})
+        status, submitted = request(f"/api/jobs/{review_id}/retry", {"allow_cloud": True, "confirm_export": True, "start": 0., "end": 1.})
         assert status == 202 and submitted["job"]["scope"]["ranges"] == original_ranges
         retried = until(lambda: terminal(submitted["job_id"]))
         assert retried["status"] == "complete" and retried["result"]["outcome"] == "no_match"

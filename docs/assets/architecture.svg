@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="476" viewBox="0 0 1280 476" role="img" aria-labelledby="title desc">
+  <title id="title">Cutliner execution architecture</title>
+  <desc id="desc">The workbench sends actions to the local service. Local retrieval produces evidence for a typed MAF graph. The project store commits revisions and streams AG-UI events. Only explicit confirmation reaches FFmpeg.</desc>
+  <defs>
+    <linearGradient id="frame" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#61dede"/><stop offset=".56" stop-color="#f5d497"/><stop offset="1" stop-color="#eaa6d4"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" markerWidth="7" markerHeight="7" refX="8" refY="5" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10 2 5z" fill="#bce1e6"/>
+    </marker>
+  </defs>
+  <rect width="1280" height="476" rx="24" fill="url(#frame)"/>
+  <rect x="4" y="4" width="1272" height="468" rx="21" fill="#132735"/>
+  <g font-family="Arial,Helvetica,sans-serif">
+    <text x="40" y="51" fill="#86dadf" font-size="14" font-weight="bold" letter-spacing="3">CUTLINER / SYSTEM MAP</text>
+    <text x="40" y="92" fill="#f2f8fa" font-size="32" font-weight="bold">Search locally. Edit collaboratively.</text>
+    <g fill="none" stroke="#bce1e6" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M310 195H348"/><path d="M621 195H659"/>
+      <path d="M795 243V314"/><path d="M621 365H659"/>
+      <path d="M930 195H968"/><path d="M1104 243V314"/>
+      <path d="M740 316V274H174V244" stroke-dasharray="6 6"/>
+      <path d="M930 365H968"/>
+    </g>
+    <g fill="#bce1e6" font-size="12" letter-spacing="1">
+      <text x="809" y="287">VALIDATED EDITS</text>
+      <text x="212" y="266">AG-UI EVENTS + STATE</text>
+      <text x="1116" y="286">CONFIRM</text>
+    </g>
+    <g font-size="14">
+      <rect x="40" y="143" width="270" height="100" rx="16" fill="#1c414b" stroke="#67cbd0"/>
+      <text x="59" y="168" fill="#89dfe2" font-weight="bold" letter-spacing="2">01  /  WORKBENCH</text>
+      <text x="59" y="197" fill="#f7faf9" font-size="22" font-weight="bold">React + TypeScript</text>
+      <text x="59" y="222" fill="#c6e2e6">Chat · storyboard · multitrack timeline</text>
+      <rect x="350" y="143" width="270" height="100" rx="16" fill="#1c414b" stroke="#67cbd0"/>
+      <text x="369" y="168" fill="#89dfe2" font-weight="bold" letter-spacing="2">02  /  LOCAL SERVER</text>
+      <text x="369" y="197" fill="#f7faf9" font-size="22" font-weight="bold">API + job runner</text>
+      <text x="369" y="222" fill="#c6e2e6">Consent · cancellation · media access</text>
+      <rect x="660" y="143" width="270" height="100" rx="16" fill="#48343f" stroke="#e7a4ce"/>
+      <text x="679" y="168" fill="#f2b5dd" font-weight="bold" letter-spacing="2">03  /  AGENT CONTROL</text>
+      <text x="679" y="197" fill="#fff6fb" font-size="22" font-weight="bold">Typed MAF graph</text>
+      <text x="679" y="222" fill="#e9d1e2">Propose → validate → route → stop</text>
+      <rect x="970" y="143" width="270" height="100" rx="16" fill="#493b2b" stroke="#f6d194"/>
+      <text x="989" y="168" fill="#f6d194" font-weight="bold" letter-spacing="2">04  /  HUMAN GATE</text>
+      <text x="989" y="197" fill="#fff9ef" font-size="22" font-weight="bold">Review + confirm</text>
+      <text x="989" y="222" fill="#ecdfc8">Approve the exact draft revision</text>
+      <rect x="40" y="316" width="270" height="98" rx="16" fill="#203644" stroke="#5a7c91"/>
+      <text x="59" y="342" fill="#b8dce5" font-weight="bold" letter-spacing="2">MEDIA STAYS LOCAL</text>
+      <text x="59" y="371" fill="#f7faf9" font-size="22" font-weight="bold">Source + cache</text>
+      <text x="59" y="395" fill="#c6e2e6">Files, features and timestamped text</text>
+      <path d="M310 365H348" fill="none" stroke="#bce1e6" stroke-width="2" marker-end="url(#arrow)"/>
+      <rect x="350" y="316" width="270" height="98" rx="16" fill="#213e43" stroke="#8bccad"/>
+      <text x="369" y="342" fill="#a1e2be" font-weight="bold" letter-spacing="2">EVIDENCE ENGINE</text>
+      <text x="369" y="371" fill="#f1fff5" font-size="22" font-weight="bold">Local retrieval</text>
+      <text x="369" y="395" fill="#d1e9dd">Visual · dialogue · audiovisual</text>
+      <rect x="660" y="316" width="270" height="98" rx="16" fill="#29394e" stroke="#98b4de"/>
+      <text x="679" y="342" fill="#b3cbef" font-weight="bold" letter-spacing="2">PROJECT STATE</text>
+      <text x="679" y="371" fill="#f5f7ff" font-size="22" font-weight="bold">SQLite / PostgreSQL</text>
+      <text x="679" y="395" fill="#d6e1f1">Drafts · checks · evidence · event log</text>
+      <rect x="970" y="316" width="270" height="98" rx="16" fill="#493b2b" stroke="#f6d194"/>
+      <text x="989" y="342" fill="#f6d194" font-weight="bold" letter-spacing="2">FILE DELIVERY</text>
+      <text x="989" y="371" fill="#fff9ef" font-size="22" font-weight="bold">FFmpeg → MP4</text>
+      <text x="989" y="395" fill="#ecdfc8">Render, check and register the file</text>
+    </g>
+    <text x="40" y="449" fill="#bdd0d8" font-size="12">A model proposes an action; only the graph and the project gateway can apply it.</text>
+  </g>
+</svg>

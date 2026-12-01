@@ -14,7 +14,7 @@ const steps = [
 ];
 const clock = (seconds: number) => formatTimecode(seconds, true);
 
-export default function AgentConsole({ job, run, delivery, onFineTune }: { job: Job | null; run?: Run; delivery: Delivery | null; onFineTune: () => void }) {
+export default function AgentConsole({ job, run, delivery }: { job: Job | null; run?: Run; delivery: Delivery | null }) {
   const running = job?.status === 'running' || job?.status === 'cancelling';
   const historicalView = !running && Boolean(delivery?.id && delivery.id !== run?.latest_artifact_id);
   const events = historicalView ? delivery?.events || [] : job?.events || run?.events || [];
@@ -43,7 +43,7 @@ export default function AgentConsole({ job, run, delivery, onFineTune }: { job: 
       </div>
       <div className={`agent-delivery ${delivered ? 'is-delivered' : ''}`}>
         <div className="delivery-label"><Clapperboard size={15}/><span>{delivery?.version ? `成片 v${delivery.version}` : finishedWithoutOutput && delivery ? '保留上一成片' : delivery && !delivery.reviewed ? '当前导出' : '自动交付'}</span>{delivered && <span className="delivery-check"><ShieldCheck size={12}/> 双重复核</span>}</div>
-        {delivery ? <><strong>{delivery.media.duration.toFixed(2)}<small> 秒成片</small></strong><p>{delivery.start !== undefined && delivery.end !== undefined ? `原片 ${clock(delivery.start)} — ${clock(delivery.end)}` : delivery.reviewed ? '已通过内容复核' : '手动导出 · 未复核'}</p><div className="delivery-actions"><a className="lg" href={delivery.media.url} download={delivery.version ? `cutliner_v${String(delivery.version).padStart(2, '0')}.mp4` : delivery.media.filename}><ArrowDownToLine size={14}/>下载成片</a><button className="lg" onClick={onFineTune}><SlidersHorizontal size={14}/>手动精调</button></div></> : <strong className="delivery-waiting">{running ? '生成中…' : '暂无成片'}</strong>}
+        {delivery ? <><strong>{delivery.media.duration.toFixed(2)}<small> 秒成片</small></strong><p>{delivery.start !== undefined && delivery.end !== undefined ? `原片 ${clock(delivery.start)} — ${clock(delivery.end)}` : delivery.reviewed ? '已通过内容复核' : '手动导出 · 未复核'}</p><div className="delivery-actions"><a className="lg" href={delivery.media.url} download={delivery.version ? `cutliner_v${String(delivery.version).padStart(2, '0')}.mp4` : delivery.media.filename}><ArrowDownToLine size={14}/>下载成片</a></div></> : <strong className="delivery-waiting">{running ? '生成中…' : '暂无成片'}</strong>}
       </div>
     </div>
   </section>;

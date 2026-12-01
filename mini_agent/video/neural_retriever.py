@@ -14,8 +14,10 @@ from mini_agent.video.schemas import ClipCandidate, ModelIntervalEvidence, Video
 
 
 def route_task(task: VideoTaskSpec):
-    if task.audio_condition_type in ("spoken_content", "unsupported"):
-        raise ValueError("具体对白、画外声和否定声音条件尚无对应本地模型；不能改成语音活动或纯视觉检索")
+    if task.audio_condition_type == "spoken_content":
+        raise ValueError("具体台词请使用「对白」检索；对白与画面组合条件暂不支持自动交付")
+    if task.audio_condition_type == "unsupported":
+        raise ValueError("画外声和否定声音条件尚不支持，不能改成语音活动或纯视觉检索")
     if task.audio_condition_type == "none":
         if task.audio_event_classes:
             raise ValueError("纯视觉任务不能附加声音类别约束")
