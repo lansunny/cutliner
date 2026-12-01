@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="424" viewBox="0 0 1200 424" role="img" aria-labelledby="title description">
+  <title id="title">同一条时间线，两种编辑入口</title>
+  <desc id="description">Agent 工具与人工编辑共享版本化项目状态。事务提交后，AG-UI 同步时间线和事件；用户确认当前版本后才渲染。</desc>
+  <defs>
+    <linearGradient id="edge" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#5ee5d7"/><stop offset=".55" stop-color="#aca5fa"/><stop offset="1" stop-color="#ffa8cc"/></linearGradient>
+    <linearGradient id="surface" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#111d2c"/><stop offset=".62" stop-color="#161a2c"/><stop offset="1" stop-color="#271b31"/></linearGradient>
+    <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#c7e4fa" opacity=".085"/></pattern>
+    <radialGradient id="light"><stop stop-color="#67e1d4" stop-opacity=".17"/><stop offset="1" stop-color="#67e1d4" stop-opacity="0"/></radialGradient>
+    <clipPath id="frame"><rect x="2" y="2" width="1196" height="420" rx="24"/></clipPath>
+    <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="10" viewBox="0 0 9 10" refX="8" refY="5" orient="auto"><path d="M1 1 8 5 1 9" fill="none" stroke="#bdcbe1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+    <rect x="0" y="0" width="1200" height="424" rx="26" fill="url(#edge)" stroke="none" stroke-opacity="1"/>
+  <g clip-path="url(#frame)">
+    <rect x="2" y="2" width="1196" height="420" rx="24" fill="url(#surface)" stroke="none" stroke-opacity="1"/>
+    <rect x="2" y="2" width="1196" height="420" rx="24" fill="url(#dots)" stroke="none" stroke-opacity="1"/>
+    <ellipse cx="525" cy="0" rx="642" ry="240" fill="url(#light)"/>
+    <rect x="44" y="26" width="218" height="28" rx="14" fill="#182d3b" stroke="#81d8d5" stroke-opacity="0.42"/>
+    <text x="58" y="45" fill="#60eddd" font-family="'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="700" letter-spacing="2" text-anchor="start">02  /  AGENT &amp; EDITOR</text>
+    <text x="44" y="97" fill="#f4f6fe" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="37" font-weight="750" letter-spacing="0" text-anchor="start">同一条时间线，两种编辑入口</text>
+    <text x="46" y="128" fill="#c3cee3" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="17" font-weight="400" letter-spacing="0" text-anchor="start">Agent 提出操作，后端决定能否提交；用户确认的版本才进入成片渲染。</text>
+    <path d="M374 197H409Q418 197 418 206V212Q418 221 427 221H451" fill="none" stroke="#90a9bc" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M374 311H409Q418 311 418 302V296Q418 287 427 287H451" fill="none" stroke="#90a9bc" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M750 221H779Q789 221 789 211V207Q789 197 799 197H817" fill="none" stroke="#90a9bc" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M989 247V263" fill="none" stroke="#ffd189" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M603 334V379Q603 389 593 389H219Q208 389 208 378V362" fill="none" stroke="#9eb1d2" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5" marker-end="url(#arrow)"/>
+    <rect x="44" y="151" width="328" height="94" rx="16" fill="#162e3a" stroke="#60eddd" stroke-opacity="0.5"/>
+    <text x="63" y="173" fill="#60eddd" font-family="'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="700" letter-spacing="1" text-anchor="start">MAF · AGENT</text>
+    <text x="63" y="202" fill="#f4f6ff" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="23" font-weight="700" letter-spacing="0" text-anchor="start">提议 → 校验 → 执行</text>
+    <text x="63" y="228" fill="#c3cee3" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="16" font-weight="400" letter-spacing="0" text-anchor="start">类型化工具 · 条件分流</text>
+    <rect x="44" y="267" width="328" height="94" rx="16" fill="#31263a" stroke="#ffabd2" stroke-opacity="0.5"/>
+    <text x="63" y="289" fill="#ffabd2" font-family="'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="700" letter-spacing="1" text-anchor="start">EDITOR</text>
+    <text x="63" y="318" fill="#f4f6ff" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="0" text-anchor="start">人工编辑</text>
+    <text x="63" y="344" fill="#c3cee3" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="16" font-weight="400" letter-spacing="0" text-anchor="start">拖动、重排、精调入出点</text>
+    <rect x="456" y="175" width="292" height="157" rx="16" fill="#242941" stroke="#b9abff" stroke-opacity="0.5"/>
+    <text x="475" y="204" fill="#b9abff" font-family="'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="700" letter-spacing="1" text-anchor="start">SQLITE / POSTGRESQL</text>
+    <text x="475" y="244" fill="#f4f6ff" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="0" text-anchor="start">版本化时间线</text>
+    <text x="475" y="275" fill="#c3cee3" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="16" font-weight="400" letter-spacing="0" text-anchor="start">时间线与事件一并提交</text>
+    <text x="475" y="301" fill="#b9abff" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="16" font-weight="600" letter-spacing="0" text-anchor="start">拒绝过期操作</text>
+    <rect x="822" y="151" width="334" height="94" rx="16" fill="#312a36" stroke="#ffd189" stroke-opacity="0.5"/>
+    <text x="841" y="173" fill="#ffd189" font-family="'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="700" letter-spacing="1" text-anchor="start">HUMAN APPROVAL</text>
+    <text x="841" y="202" fill="#f4f6ff" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="0" text-anchor="start">确认当前版本</text>
+    <text x="841" y="228" fill="#c3cee3" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="16" font-weight="400" letter-spacing="0" text-anchor="start">确认后才开始渲染</text>
+    <rect x="822" y="267" width="334" height="94" rx="16" fill="#312a36" stroke="#ffd189" stroke-opacity="0.5"/>
+    <text x="841" y="289" fill="#ffd189" font-family="'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="700" letter-spacing="1" text-anchor="start">FFMPEG</text>
+    <text x="841" y="318" fill="#f4f6ff" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="0" text-anchor="start">交付 MP4</text>
+    <text x="841" y="344" fill="#c3cee3" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="16" font-weight="400" letter-spacing="0" text-anchor="start">检查源文件与项目版本</text>
+    <rect x="252" y="376" width="462" height="29" rx="14" fill="#192537" stroke="#9eb1d2" stroke-opacity="0.35"/>
+    <text x="483" y="396" fill="#cbe1f7" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="13" font-weight="600" letter-spacing="0" text-anchor="middle">AG-UI / SSE · 提交后实时同步，断线按序号续接</text>
+  </g>
+</svg>
