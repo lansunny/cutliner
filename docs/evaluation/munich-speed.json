@@ -1,0 +1,49 @@
+{
+  "source": {
+    "title": "Munich (2005)",
+    "duration_seconds": 9829.7783,
+    "local_gpu": "NVIDIA GeForce RTX 3060 Laptop GPU (6 GB)"
+  },
+  "first_index": {
+    "record": "munich_fit_index_20261123_191432",
+    "wall_seconds": 258.621,
+    "visual_frames": 4915,
+    "sample_interval_seconds": 2,
+    "frame_view": "fit",
+    "cache_hit": false,
+    "scope": "Whole-film visual feature extraction only"
+  },
+  "cold_retrieval": {
+    "record": "munich_garden_cold_20261123_184312",
+    "query": "找一段两个男人在花园里谈话、摘花的画面。",
+    "retrieval_seconds": 281.757,
+    "pipeline_seconds_including_review": 331.298,
+    "candidate_count": 12,
+    "cache_hit": false,
+    "delivered": false,
+    "scope": "Whole-film local retrieval and visual boundary refinement; the subsequent review did not deliver"
+  },
+  "warm_retrieval": {
+    "record": "munich_garden_meal_20261123_221147",
+    "wall_seconds": 20.483,
+    "cache_hit": true,
+    "scope": "Whole-film candidate retrieval and boundary refinement, no review or export; different query from the cold run"
+  },
+  "warm_agent_delivery": {
+    "record": "munich_long_benchmark_20261123_221713/agent_evaluation/NEWS",
+    "wall_seconds": 144.932,
+    "cache_hit": true,
+    "case": "Man speaking into a microphone on a television screen",
+    "source_start_seconds": 500.558,
+    "source_end_seconds": 510.612,
+    "output_duration_seconds": 10.093,
+    "reference_tiou": 0.8917,
+    "scope": "Whole-film retrieval, cloud-assisted review, real MP4 export and output checks in the single-clip pipeline",
+    "pilot_context": {
+      "recorded_tasks": 5,
+      "agent_delivered": 3,
+      "decoded_and_passed_reference_interval_checks": 1,
+      "limitations": "One film; a reference-interval check is not an independent semantic judgment or a general success-rate estimate"
+    }
+  }
+}

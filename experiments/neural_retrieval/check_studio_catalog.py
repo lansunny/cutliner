@@ -111,7 +111,8 @@ def exercise(directory, dsn, engine, *, built_frontend=False):
         assert code == 206 and b"ftyp" in video
         assert call(port, f"/api/preview/{mid}?start=1&end=.3")[0] == 400
         body = {"run_id": run.name, "candidate_id": "neural_0001", "start": .5, "end": 1.6}
-        code, job = call(port, "/api/export", body, token)
+        assert call(port, "/api/export", body, token)[0] == 400
+        code, job = call(port, "/api/export", {**body, "confirm_export": True}, token)
         assert code == 202, code
         for _ in range(100):
             _, result = call(port, f"/api/jobs/{job['job_id']}")
@@ -121,6 +122,9 @@ def exercise(directory, dsn, engine, *, built_frontend=False):
         assert result["status"] == "complete", result.get("error")
         output = result["result"]["media"]
         assert Path(output["path"]).is_file()
+        assert call(port, prefs, {"hidden": "true"}, token)[0] == 400
+        assert call(port, prefs, {"hidden": True}, token)[0] == 200
+        assert path.is_file() and call(port, media["url"], headers={"Range": "bytes=0-127"})[0] == 206
     finally:
         stop(process)
     store = StudioStore(directory/"cutliner.sqlite3", dsn)
@@ -129,14 +133,17 @@ def exercise(directory, dsn, engine, *, built_frontend=False):
     try:
         _, boot = call(port, "/api/bootstrap")
         assert token != boot["token"]
-        assert boot["media"][0]["id"] == mid and boot["media"][0]["favorite"] is True
-        assert boot["media"][0]["name"] == "收藏素材"
+        assert mid not in {item["id"] for item in boot["media"]}
+        hidden = next(item for item in boot["hidden_media"] if item["id"] == mid)
+        assert hidden["favorite"] and hidden["name"] == "收藏素材"
         assert imported["media"]["id"] in {m["id"] for m in boot["media"]}
         assert not any(m["id"] == output["id"] for m in boot["media"])
         assert any(r["id"] == run.name and r["deliveries"] for r in boot["runs"])
         assert boot["latest_job"]["id"] == job["job_id"]
         assert boot["latest_job"]["result"]["media"]["id"] == output["id"]
         assert call(port, output["url"], headers={"Range": "bytes=0-127"})[0] == 206
+        assert call(port, "/api/import/path", {"path": str(path)}, boot["token"])[1]["media"]["id"] == mid
+        assert any(item["id"] == mid for item in call(port, "/api/bootstrap")[1]["media"])
     finally:
         stop(process)
     print(json.dumps({"database": engine, "built_frontend_served": built_frontend,
