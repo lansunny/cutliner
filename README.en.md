@@ -44,23 +44,23 @@
 
 ## Architecture and source
 
-<img src="docs/assets/architecture.svg" alt="Cutliner: local retrieval, Agent execution graph, project revisions, and rendering" width="100%">
+### Long-video retrieval
 
-### Long-video performance: sparse encoding, dense local refinement
+<a href="docs/assets/retrieval-flow.en.svg"><img src="docs/assets/retrieval-flow.en.svg" alt="Long-video search: sparse FFmpeg sampling, cached CLIP features, QD-DETR candidates, and local boundary refinement" width="100%"></a>
 
-FFmpeg samples the source and preserves its aspect ratio. On compatible CUDA decode paths, it samples on-device and transfers only the retained frames to the CPU for preprocessing before batched CLIP encoding. New queries reuse the full-film features. QD-DETR proposes intervals across temporal windows. For long films, the backend can combine different window lengths and remove near-duplicates to make room for distinct candidates. With Cutliner's trained boundary model deployed, only candidate neighborhoods are sampled more densely, using source timestamps to refine the cuts.
+| Search for | How it works | Result |
+| :--- | :--- | :--- |
+| 🖼️ **Visual** · people, objects, actions | CLIP features and QD-DETR; local refinement when the boundary model is deployed | Previewable candidate intervals |
+| 🔊 **Audiovisual** · a dog you can see and hear | Fuse audio and visual features to locate supported events | Timestamped audiovisual evidence |
+| 💬 **Dialogue** · a half-remembered line | Use sidecar or embedded subtitles first, then faster-whisper if needed; fuzzy-match a reusable text index | Matching lines with source timestamps |
 
-### Multimodal retrieval: choose the evidence the query needs
+### Agent and human collaboration
 
-Visual queries use text-conditioned temporal grounding. Audiovisual search combines audio and image features to return timestamped evidence for supported events. Dialogue search uses sidecar or embedded subtitles first, with faster-whisper as a transcription fallback. The reusable dialogue index matches partially remembered lines using words and character fragments, then maps results back to subtitle timestamps.
+<a href="docs/assets/editing-flow.en.svg"><img src="docs/assets/editing-flow.en.svg" alt="MAF tool actions and manual edits commit to one versioned timeline; AG-UI streams updates and user approval gates FFmpeg rendering" width="100%"></a>
 
-### Agent orchestration: the model proposes, the graph routes
+**A batch of edits commits as a unit or is rejected.** Automated assembly searches, selects, and checks one shot at a time against the latest project state. The agent can check export readiness; rendering starts after the user confirms the current revision.
 
-Microsoft Agent Framework (MAF) separates project checks, model proposals, typed argument validation, and execution into nodes connected by conditional edges. The backend checks shot references, source ranges, and revisions before running edit tools. A write batch commits as a unit, and automated assembly checks the latest project state between shots.
-
-### Collaboration: revisioned timelines and live delivery
-
-Manual and agent edits share one project. SQLite / PostgreSQL stores changes and events in the same transaction and rejects stale writes. AG‑UI streams committed events and state snapshots over SSE, resuming from an event cursor after a disconnect. The agent can check export readiness, but FFmpeg only renders the multitrack MP4 after the user confirms the current revision. A final revision and source check keeps obsolete renders out of delivery.
+### Source guide
 
 | Module | Source |
 | :--- | :--- |

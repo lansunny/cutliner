@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="416" viewBox="0 0 1200 416" role="img" aria-labelledby="title description">
+  <title id="title">全片粗找，局部精剪</title>
+  <desc id="description">视觉检索按时间抽帧并缓存 CLIP 特征，QD-DETR 定位候选后，仅在候选附近加密取帧并修正切点。</desc>
+  <defs>
+    <linearGradient id="edge" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#5ee5d7"/><stop offset=".55" stop-color="#aca5fa"/><stop offset="1" stop-color="#ffa8cc"/></linearGradient>
+    <linearGradient id="surface" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#111d2c"/><stop offset=".62" stop-color="#161a2c"/><stop offset="1" stop-color="#271b31"/></linearGradient>
+    <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#c7e4fa" opacity=".085"/></pattern>
+    <radialGradient id="light"><stop stop-color="#67e1d4" stop-opacity=".17"/><stop offset="1" stop-color="#67e1d4" stop-opacity="0"/></radialGradient>
+    <clipPath id="frame"><rect x="2" y="2" width="1196" height="412" rx="24"/></clipPath>
+    <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="10" viewBox="0 0 9 10" refX="8" refY="5" orient="auto"><path d="M1 1 8 5 1 9" fill="none" stroke="#bdcbe1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+    <rect x="0" y="0" width="1200" height="416" rx="26" fill="url(#edge)" stroke="none" stroke-opacity="1"/>
+  <g clip-path="url(#frame)">
+    <rect x="2" y="2" width="1196" height="412" rx="24" fill="url(#surface)" stroke="none" stroke-opacity="1"/>
+    <rect x="2" y="2" width="1196" height="412" rx="24" fill="url(#dots)" stroke="none" stroke-opacity="1"/>
+    <ellipse cx="525" cy="0" rx="642" ry="240" fill="url(#light)"/>
+    <rect x="44" y="26" width="218" height="28" rx="14" fill="#182d3b" stroke="#81d8d5" stroke-opacity="0.42"/>
+    <text x="58" y="45" fill="#60eddd" font-family="'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="700" letter-spacing="2" text-anchor="start">01  /  VIDEO RETRIEVAL</text>
+    <text x="44" y="97" fill="#f4f6fe" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="37" font-weight="750" letter-spacing="0" text-anchor="start">全片粗找，局部精剪</text>
+    <text x="46" y="128" fill="#c3cee3" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="17" font-weight="400" letter-spacing="0" text-anchor="start">首次提取全片特征，后续查询复用；只在候选区间加密取帧。</text>
+    <rect x="44" y="154" width="248" height="137" rx="16" fill="#152e3a" stroke="#60eddd" stroke-opacity="0.45"/>
+    <rect x="62" y="171" width="28" height="23" rx="6" fill="#151f30" stroke="#60eddd" stroke-opacity="0.58"/>
+    <text x="76" y="187" fill="#60eddd" font-family="'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0" text-anchor="middle">01</text>
+    <text x="100" y="187" fill="#60eddd" font-family="'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1" text-anchor="start">FFMPEG / CUDA</text>
+    <text x="63" y="224" fill="#f5f7ff" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="0" text-anchor="start">稀疏取帧</text>
+    <text x="63" y="250" fill="#c3cee3" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="16" font-weight="400" letter-spacing="0" text-anchor="start">按时间采样，保持原画幅</text>
+    <text x="63" y="273" fill="#c3cee3" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="16" font-weight="400" letter-spacing="0" text-anchor="start">CUDA 路径只回传抽中的帧</text>
+    <path d="M299 222h25" fill="none" stroke="#90a9bc" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <rect x="332" y="154" width="248" height="137" rx="16" fill="#24283d" stroke="#b9abff" stroke-opacity="0.45"/>
+    <rect x="350" y="171" width="28" height="23" rx="6" fill="#151f30" stroke="#b9abff" stroke-opacity="0.58"/>
+    <text x="364" y="187" fill="#b9abff" font-family="'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0" text-anchor="middle">02</text>
+    <text x="388" y="187" fill="#b9abff" font-family="'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1" text-anchor="start">CLIP</text>
+    <text x="351" y="224" fill="#f5f7ff" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="0" text-anchor="start">特征缓存</text>
+    <text x="351" y="250" fill="#c3cee3" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="16" font-weight="400" letter-spacing="0" text-anchor="start">帧特征按素材保存</text>
+    <text x="351" y="273" fill="#c3cee3" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="16" font-weight="400" letter-spacing="0" text-anchor="start">换个问法，复用同一索引</text>
+    <path d="M587 222h25" fill="none" stroke="#90a9bc" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <rect x="620" y="154" width="248" height="137" rx="16" fill="#302b36" stroke="#ffd189" stroke-opacity="0.45"/>
+    <rect x="638" y="171" width="28" height="23" rx="6" fill="#151f30" stroke="#ffd189" stroke-opacity="0.58"/>
+    <text x="652" y="187" fill="#ffd189" font-family="'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0" text-anchor="middle">03</text>
+    <text x="676" y="187" fill="#ffd189" font-family="'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1" text-anchor="start">QD-DETR</text>
+    <text x="639" y="224" fill="#f5f7ff" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="0" text-anchor="start">候选定位</text>
+    <text x="639" y="250" fill="#c3cee3" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="16" font-weight="400" letter-spacing="0" text-anchor="start">长短窗口提出区间</text>
+    <text x="639" y="273" fill="#c3cee3" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="16" font-weight="400" letter-spacing="0" text-anchor="start">近似结果去重，保留不同候选</text>
+    <path d="M875 222h25" fill="none" stroke="#90a9bc" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <rect x="908" y="154" width="248" height="137" rx="16" fill="#30263c" stroke="#ffabd2" stroke-opacity="0.45"/>
+    <rect x="926" y="171" width="28" height="23" rx="6" fill="#151f30" stroke="#ffabd2" stroke-opacity="0.58"/>
+    <text x="940" y="187" fill="#ffabd2" font-family="'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0" text-anchor="middle">04</text>
+    <text x="964" y="187" fill="#ffabd2" font-family="'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1" text-anchor="start">BOUNDARY REFINER</text>
+    <text x="927" y="224" fill="#f5f7ff" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="0" text-anchor="start">局部精修</text>
+    <text x="927" y="250" fill="#c3cee3" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="16" font-weight="400" letter-spacing="0" text-anchor="start">按原片时间戳重读选段</text>
+    <text x="927" y="273" fill="#c3cee3" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="16" font-weight="400" letter-spacing="0" text-anchor="start">修正片段的起点和终点</text>
+    <rect x="44" y="312" width="1112" height="80" rx="14" fill="#121e2d" stroke="#99aecb" stroke-opacity="0.42"/>
+    <rect x="585" y="324" width="263" height="55" rx="10" fill="#31304b" stroke="#d6adff" stroke-opacity="0.65"/>
+    <text x="65" y="345" fill="#60eddd" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="13" font-weight="650" letter-spacing="0" text-anchor="start">全片 · 稀疏观察</text>
+    <text x="716" y="345" fill="#e3c9ff" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif" font-size="13" font-weight="650" letter-spacing="0" text-anchor="middle">候选区间 · 加密取帧</text>
+    <path d="M65 365H1135" stroke="#5a7390" stroke-width="1.5"/>
+    <circle cx="65" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="108" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="151" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="194" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="237" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="280" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="323" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="366" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="409" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="452" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="495" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="538" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="581" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="882" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="925" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="968" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="1011" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="1054" cy="365" r="3.1" fill="#60eddd"/>
+    <circle cx="1097" cy="365" r="3.1" fill="#60eddd"/>
+    <path d="M601 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M615 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M629 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M643 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M657 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M671 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M685 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M699 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M713 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M727 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M741 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M755 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M769 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M783 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M797 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M811 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M825 360v10" stroke="#d7b7ff" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+</svg>
