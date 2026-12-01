@@ -10,6 +10,10 @@
 </p>
 
 <p align="center">
+  <em>Munich</em> · <strong>2:43:50</strong> of footage · <strong>4:42</strong> cold full-film search · <strong>2:25</strong> for one indexed MP4 delivery
+</p>
+
+<p align="center">
   <a href="#munich-demo">Live demo</a> · <a href="#how-long-does-a-feature-film-take">Timings</a> · <a href="#backend-architecture">Backend</a> · <a href="#quick-start">Quick start</a>
 </p>
 

@@ -10,6 +10,10 @@
 </p>
 
 <p align="center">
+  《慕尼黑》<strong>2:43:50</strong> 原片 · <strong>4:42</strong> 无缓存全片检索 · <strong>2:25</strong> 复用索引的实际交付案例
+</p>
+
+<p align="center">
   <a href="#慕尼黑实机演示">实机演示</a> · <a href="#几小时的电影要处理多久">实测耗时</a> · <a href="#后端架构">后端架构</a> · <a href="#快速开始">快速开始</a>
 </p>
 
