@@ -11,9 +11,14 @@ class JobCancelled(asyncio.CancelledError):
     pass
 
 
+class JobDeadlineExceeded(TimeoutError):
+    pass
+
+
 class Cancellation:
-    def __init__(self):
+    def __init__(self, deadline=None):
         self.event = threading.Event()
+        self.deadline = deadline
 
     def cancel(self):
         self.event.set()
@@ -21,6 +26,8 @@ class Cancellation:
     def check(self):
         if self.event.is_set():
             raise JobCancelled("任务已取消")
+        if self.deadline is not None and time.monotonic() >= self.deadline:
+            raise JobDeadlineExceeded("已达到整任务时限，已提交的修改仍保留")
 
 
 current_cancellation = ContextVar("studio_cancellation", default=None)

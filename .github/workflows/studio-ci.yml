@@ -51,7 +51,11 @@ jobs:
         run: |
           python experiments/neural_retrieval/check_agent_events.py
           python experiments/neural_retrieval/check_collaborative_edit.py
+      - name: Verify session memory, tool safeguards and person indexing rules
+        run: python -m pytest -q tests/test_project_sessions.py tests/test_clip_archives.py tests/test_agent_collaboration_view.py tests/test_provider_resilience.py tests/test_person_index.py
       - name: Verify PostgreSQL workflow and reload
         env:
           CUTLINER_TEST_DATABASE_URL: postgresql://cutliner_test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/cutliner_test
-        run: python experiments/neural_retrieval/check_studio_catalog.py --postgres --built-frontend
+        run: |
+          python -m pytest -q tests/test_project_sessions.py tests/test_clip_archives.py
+          python experiments/neural_retrieval/check_studio_catalog.py --postgres --built-frontend

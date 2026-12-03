@@ -7,7 +7,7 @@ import sqlite3
 import time
 
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 6
 SCHEMA = (
     "CREATE TABLE IF NOT EXISTS studio_schema (version INTEGER PRIMARY KEY)",
     """CREATE TABLE IF NOT EXISTS studio_media (
@@ -41,6 +41,66 @@ SCHEMA = (
           project_id TEXT NOT NULL REFERENCES studio_edit_projects(id), request_id TEXT NOT NULL,
           fingerprint TEXT NOT NULL, PRIMARY KEY (project_id, request_id))""",
 )
+
+PROJECT_TABLE_V4 = """CREATE TABLE studio_edit_projects (
+    id TEXT PRIMARY KEY, media_id TEXT NOT NULL, revision BIGINT NOT NULL,
+    event_seq BIGINT NOT NULL, payload TEXT NOT NULL,
+    is_default INTEGER NOT NULL DEFAULT 1 CHECK(is_default IN (0,1)), create_key TEXT)"""
+
+SESSION_SCHEMA = (
+    """CREATE UNIQUE INDEX IF NOT EXISTS studio_default_project ON studio_edit_projects(media_id)
+       WHERE is_default=1""",
+    """CREATE UNIQUE INDEX IF NOT EXISTS studio_project_creation ON studio_edit_projects(media_id,create_key)""",
+    """CREATE INDEX IF NOT EXISTS studio_project_media ON studio_edit_projects(media_id,id)""",
+    """CREATE TABLE IF NOT EXISTS studio_chat_turns (
+       project_id TEXT NOT NULL REFERENCES studio_edit_projects(id), seq BIGINT NOT NULL,
+       request_id TEXT NOT NULL, payload TEXT NOT NULL,
+       PRIMARY KEY(project_id,seq), UNIQUE(project_id,request_id))""",
+    """CREATE TABLE IF NOT EXISTS studio_project_memory (
+       project_id TEXT NOT NULL REFERENCES studio_edit_projects(id), id TEXT NOT NULL,
+       memory_key TEXT NOT NULL, state TEXT NOT NULL,
+       updated_at DOUBLE PRECISION NOT NULL, payload TEXT NOT NULL,
+       PRIMARY KEY(project_id,id))""",
+    """CREATE INDEX IF NOT EXISTS studio_project_memory_lookup
+       ON studio_project_memory(project_id,state,updated_at)""",
+)
+
+TASK_SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS studio_agent_tasks (
+       project_id TEXT NOT NULL REFERENCES studio_edit_projects(id), id TEXT NOT NULL,
+       revision BIGINT NOT NULL, payload TEXT NOT NULL,
+       PRIMARY KEY(project_id,id))""",
+)
+
+ARCHIVE_SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS studio_clip_archives (
+       project_id TEXT NOT NULL REFERENCES studio_edit_projects(id), id TEXT NOT NULL,
+       payload TEXT NOT NULL, PRIMARY KEY(project_id,id))""",
+    """CREATE TABLE IF NOT EXISTS studio_clip_changes (
+       project_id TEXT NOT NULL, event_seq BIGINT NOT NULL, archive_id TEXT NOT NULL,
+       payload TEXT NOT NULL, PRIMARY KEY(project_id,event_seq,archive_id),
+       FOREIGN KEY(project_id,archive_id) REFERENCES studio_clip_archives(project_id,id))""",
+    """CREATE TABLE IF NOT EXISTS studio_project_wiki (
+       project_id TEXT NOT NULL REFERENCES studio_edit_projects(id), page_id TEXT NOT NULL,
+       turn_seq BIGINT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(project_id,page_id))""",
+)
+
+
+def migrate_project_identity(connection, backend):
+    if backend == "postgresql":
+        connection.execute("ALTER TABLE studio_edit_projects DROP CONSTRAINT studio_edit_projects_media_id_key")
+        connection.execute("ALTER TABLE studio_edit_projects ADD COLUMN is_default INTEGER NOT NULL DEFAULT 1 CHECK(is_default IN (0,1))")
+        connection.execute("ALTER TABLE studio_edit_projects ADD COLUMN create_key TEXT")
+        return
+    # Do not rename the original table: SQLite would redirect its child FKs.
+    connection.execute(PROJECT_TABLE_V4.replace("studio_edit_projects", "studio_edit_projects_v4", 1))
+    connection.execute("""INSERT INTO studio_edit_projects_v4 (id,media_id,revision,event_seq,payload)
+                          SELECT id,media_id,revision,event_seq,payload FROM studio_edit_projects""")
+    connection.execute("DROP TABLE studio_edit_projects")
+    connection.execute("ALTER TABLE studio_edit_projects_v4 RENAME TO studio_edit_projects")
+    for table in ("studio_edit_revisions", "studio_edit_events", "studio_edit_requests", "studio_edit_evidence"):
+        if connection.execute(f"PRAGMA foreign_key_check({table})").fetchone():
+            raise ValueError("剪辑项目迁移后引用校验失败")
 
 
 def encode(value):
@@ -78,6 +138,7 @@ class StudioStore:
         with self.connection() as connection:
             if self.backend == "sqlite":
                 connection.execute("PRAGMA journal_mode = WAL")
+                connection.execute("BEGIN IMMEDIATE")
             else:
                 # Prevent concurrent first launches from racing on schema creation.
                 connection.execute("SELECT pg_advisory_xact_lock(308118661)")
@@ -86,8 +147,17 @@ class StudioStore:
             if version is not None and version > SCHEMA_VERSION:
                 raise ValueError("Database schema is newer than this Cutliner version")
             if version != SCHEMA_VERSION:
-                for statement in SCHEMA[1:]:
+                if version is None or version < 4:
+                    for statement in SCHEMA[1:]:
+                        connection.execute(statement)
+                    migrate_project_identity(connection, self.backend)
+                    for statement in SESSION_SCHEMA:
+                        connection.execute(statement)
+                for statement in (*TASK_SCHEMA, *ARCHIVE_SCHEMA):
                     connection.execute(statement)
+                if version is not None:
+                    from studio_clip_archive import seed_legacy_archives
+                    seed_legacy_archives(self, connection)
                 self.execute(connection, "INSERT INTO studio_schema (version) VALUES (?) ON CONFLICT DO NOTHING",
                              (SCHEMA_VERSION,))
 

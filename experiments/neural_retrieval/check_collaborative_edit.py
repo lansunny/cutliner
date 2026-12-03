@@ -14,12 +14,16 @@ from types import SimpleNamespace
 from check_storyboard import fixture, output_order
 from check_studio_catalog import call, stop
 
+SWAP_AND_RENAME = "调换第一个镜头和第二个镜头，并把第一个镜头改名为蓝色镜头"
+WAIT_AND_RENAME = "等待后把第一个镜头改名为过期标题"
+
 
 def fixture_server():
     import studio_server as server
     from mini_agent.video import collab_edit, edit_tools
     from mini_agent.video.schemas import VideoTaskSpec
     from mini_agent.video.storyboard import StoryboardPlan
+    from studio_wiki import ProjectWiki, WikiSummary
 
     async def plan(_):
         return StoryboardPlan.model_validate({"shots": [
@@ -48,7 +52,14 @@ def fixture_server():
                 if (server.DATA / "release-stage").exists():
                     break
                 await asyncio.sleep(.05)
-        return candidate, "本地测试桩验证"
+        flag = server.DATA / "review-outcome"
+        outcome = flag.read_text(encoding="utf-8").strip() if flag.exists() else "pass"
+        if outcome == "blocked":
+            return collab_edit.ShotInspection("blocked", "视觉服务本次没有返回可用证据")
+        if outcome.startswith("shifted_"):
+            candidate = candidate.model_copy(update={"start_seconds": candidate.start_seconds + .1})
+            outcome = outcome.removeprefix("shifted_")
+        return collab_edit.ShotInspection(outcome, "本地测试桩验证", candidate)
 
     async def render(source, picks, output, emit, audio_required):
         if (server.DATA / "hold-render").exists():
@@ -84,7 +95,21 @@ def fixture_server():
             calls = [("read_timeline", {})]
         elif instruction == "重复检索当前镜头":
             calls = [("search_shot", {"shot_id": envelope["focused_shot_id"]})]
-        elif instruction == "操作上轨并同步预览":
+        elif instruction in {"仅复核当前镜头", "重新精调当前镜头"}:
+            if prior_calls:
+                return SimpleNamespace(content=None, tool_calls=[])
+            name = "review_shot" if instruction == "仅复核当前镜头" else "refine_shot"
+            calls = [(name, {"shot_id": envelope["focused_shot_id"]})]
+        elif instruction == "查询项目和候选":
+            if prior_calls:
+                media, history, candidates = [json.loads(m["content"]) for m in messages if m["role"] == "tool"]
+                assert media["total"] and media["media"][0]["id"]
+                assert any(run["run_id"] == candidates["run_id"] for run in history["runs"])
+                assert candidates["candidates"] and all(row["start"] < row["end"] for row in candidates["candidates"])
+                return SimpleNamespace(content=None, tool_calls=[])
+            calls = [("list_media", {}), ("list_media_runs", {}),
+                     ("list_candidates", {"shot_id": envelope["focused_shot_id"]})]
+        elif instruction == "新增轨道，把选中片段移动到新轨并裁剪，然后预览；把对应素材改名并移出素材库":
             existing = envelope["workspace"]["selected_clip_ids"][0]
             clip = next(c for c in envelope["initial"]["sequence"]["clips"] if c["id"] == existing)
             if prior_calls == 0:
@@ -104,9 +129,47 @@ def fixture_server():
         elif instruction == "预览第一个检索候选" and not prior_calls:
             run = next(r for r in server.RUNS.values() if r["id"].endswith("_fixture"))
             calls = [("set_workspace_view", {"candidate_run_id": run["id"], "candidate_id": run["candidates"][0]["candidate_id"]})]
+        elif instruction == "只找片：蓝色画面，不要选片或修改时间线" and prior_calls < 2:
+            assert "search_project" in allowed and "remove_video_clip" not in allowed
+            calls = [("remove_video_clip", {"clip_id": "forbidden"})] if not prior_calls else [
+                ("search_project", {"query": "蓝色画面"})]
+        elif instruction.startswith("把第一个片段移动") and not prior_calls:
+            direct = envelope["initial"]["sequence"]["clips"][0]["id"]
+            if instruction.endswith("后等待"):
+                (server.DATA / "session-tool-stage").touch()
+                for _ in range(120):
+                    if (server.DATA / "release-session-tool").exists():
+                        break
+                    await asyncio.sleep(.05)
+            calls = [("move_video_clip", {"clip_id": direct, "at": .32})]
+        elif instruction == "把刚才那段尾部剪掉0.1秒" and not prior_calls:
+            anchor = envelope["resolved_reference"]
+            assert anchor and not envelope["workspace"]["selected_clip_ids"]
+            calls = [("trim_clip_relative", {"clip_id": anchor["clip_id"], "edge": "end", "delta_seconds": -.1})]
+        elif instruction == "把刚才那段尾部剪掉0.1秒":
+            return SimpleNamespace(content="  已处理该片段。\n", tool_calls=[])
+        elif instruction.startswith(("复核选中片段", "精调选中片段")) and not prior_calls:
+            name = "review_sequence_clip" if instruction.startswith("复核") else "refine_sequence_clip"
+            calls = [(name, {"clip_id": envelope["workspace"]["selected_clip_ids"][0], "target": "蓝色画面"})]
+        elif instruction == "这个项目的目标是什么？":
+            return SimpleNamespace(content=envelope["project_brief"]["goal"], tool_calls=[])
+        elif instruction == "查阅归档哨兵":
+            return SimpleNamespace(content="\n" + "很长的备忘录。"*210 + "\n花园白花原文。  ", tool_calls=[])
+        elif instruction == "搜索之前的白花答复":
+            if not prior_calls:
+                calls = [("search_project_chat", {"keywords": ["花园", "白花"], "role": "assistant"})]
+            elif prior_calls == 1:
+                hit = json.loads(messages[-1]["content"])["hits"][0]
+                assert "花园白花原文" in hit["excerpt"]
+                calls = [("read_project_message", {"message_id": hit["message_id"], "offset": hit["offset"]})]
+            else:
+                assert json.loads(messages[-1]["content"])["text"].endswith("花园白花原文。  ")
+                return SimpleNamespace(content="已从数据库读回原文。", tool_calls=[])
+        elif instruction == "当前任务目标是什么？":
+            return SimpleNamespace(content=envelope["task_state"]["goal"], tool_calls=[])
         elif prior_calls:
             return SimpleNamespace(content=None, tool_calls=[])
-        elif instruction == "调换镜头并改名":
+        elif instruction == SWAP_AND_RENAME:
             calls = [("reorder_shots", {"shot_ids": [second, first]}),
                      ("update_shot", {"shot_id": first, "changes": {"title": "蓝色镜头"}})]
         elif instruction == "错误批次":
@@ -116,7 +179,7 @@ def fixture_server():
             calls = [("move_shot", {"shot_id": second, "before_id": first})]
         elif instruction == "检索当前镜头":
             calls = [("search_shot", {"shot_id": envelope["focused_shot_id"]})]
-        elif instruction == "等待后修改":
+        elif instruction == WAIT_AND_RENAME:
             (server.DATA / "tool-stage").touch()
             for _ in range(120):
                 if (server.DATA / "release-tool").exists():
@@ -140,6 +203,11 @@ def fixture_server():
     server.retrieve_task = retrieve
     server.render_confirmed = render
     edit_tools.ask_for_tools = tools
+    def wiki_fixture(self, project_id, turn_id, *, authorized):
+        if authorized and turn_id:
+            self.refresh(project_id, turn_id, lambda doc: WikiSummary(
+                summary="合成 Wiki 摘要", decisions=[], pending=[], clips={key: title for key, title in doc["clips"].items()}))
+    ProjectWiki.schedule = wiki_fixture
     sys.argv = [sys.argv[0], *sys.argv[2:]]
     server.main()
 
@@ -161,7 +229,7 @@ def exercise(root, dsn="", engine="sqlite", browser=False):
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
     env = {**os.environ, "CUTLINER_DATABASE_URL": dsn or " ", "PYTHONIOENCODING": "utf-8"}
-    def start():
+    def start_server():
         log = root / "server.log"
         with log.open("ab") as stream:
             child = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--serve", "--port", str(port),
@@ -180,7 +248,7 @@ def exercise(root, dsn="", engine="sqlite", browser=False):
             raise
         return child
 
-    child = start()
+    child = start_server()
     try:
         _, data = call(port, "/api/bootstrap")
         token, media = data["token"], data["media"][0]["id"]
@@ -208,8 +276,14 @@ def exercise(root, dsn="", engine="sqlite", browser=False):
         first, second = early["draft"]["shots"]
         first["locked"] = True
         first["pick"] = {"run_id": None, "candidate_id": None, "start": 2.4, "end": 3.4}
-        changed = submit(project_path + "/commands", {"op": "set_draft", "draft": early["draft"],
-                         "expected_revision": early["revision"], "request_id": "user-change"}, 200)
+        command = {"op": "set_draft", "draft": early["draft"],
+                   "expected_revision": early["revision"], "request_id": "user-change"}
+        changed = submit(project_path + "/commands", command, 200)
+        replay = submit(project_path + "/commands", command, 200)
+        assert replay["revision"] == changed["revision"]
+        submit(project_path + "/commands", {**command, "expected_revision": changed["revision"]}, 409)
+        events = fetch(project_path + f"/events?after={early['event_seq']}")["events"]
+        assert [event["type"] for event in events].count("user.set_draft") == 1
         submit(project_path + "/commands", {"op": "set_draft", "draft": early["draft"],
                "expected_revision": early["revision"], "request_id": "stale-tab"}, 409)
         submit(project_path + "/commands", {"op": "verify_manual", "shot_id": first["id"], "confirmed": True,
@@ -239,7 +313,7 @@ def exercise(root, dsn="", engine="sqlite", browser=False):
     finally:
         stop(child)
 
-    child = start()
+    child = start_server()
     try:
         _, data = call(port, "/api/bootstrap")
         token = data["token"]
@@ -321,11 +395,31 @@ def exercise(root, dsn="", engine="sqlite", browser=False):
                 expect(page.locator("#drawer-candidates")).to_be_visible()
                 page.get_by_role("button", name="时间线片段：对白").click()
                 expect(page.locator('[data-video-track="1"]').get_by_role("button", name="时间线片段：对白")).to_have_count(1)
-                scope = page.get_by_role("button", name="限定当前镜头")
-                expect(scope).to_have_text("2. 对白")
+                scope = page.get_by_role("button", name="限定当前选择")
+                expect(scope).to_have_text("对白")
+                expect(scope).to_have_attribute("aria-pressed", "true")
+                def observe_scope(route):
+                    route.fulfill(status=400, json={"error": "评测：仅核对本次请求的选择范围"})
+                def accept_scope_dialog(dialog):
+                    dialog.accept()
+                pattern = "**/api/edit-projects/*/runs"
+                page.route(pattern, observe_scope)
+                page.on("dialog", accept_scope_dialog)
+                def scope_request():
+                    page.get_by_label("剪辑指令").fill("查看时间线")
+                    with page.expect_request(lambda request: request.url.endswith("/runs") and request.method == "POST") as sent:
+                        page.get_by_role("button", name="发送", exact=True).click()
+                    return sent.value.post_data_json
+                targeted = scope_request()
+                assert targeted["focused_clips"] and targeted["shot_id"] == targeted["focused_clips"][0]
                 scope.click()
                 expect(scope).to_have_text("整条序列")
                 expect(scope).to_have_attribute("aria-pressed", "false")
+                unscoped = scope_request()
+                assert not unscoped["focused_clips"] and unscoped.get("shot_id") is None
+                page.unroute(pattern, observe_scope)
+                page.remove_listener("dialog", accept_scope_dialog)
+                page.get_by_label("剪辑指令").fill("")
                 page.get_by_role("button", name="原片精调").click()
                 expect(ruler.get_by_role("slider", name="原片全长定位")).to_be_enabled()
                 expect(ruler.locator(".cut-ruler-filmstrip img")).to_have_count(5)
@@ -418,19 +512,30 @@ def exercise(root, dsn="", engine="sqlite", browser=False):
         opened["draft"]["shots"][0]["locked"] = False
         submit(project_path + "/commands", {"op": "set_draft", "draft": opened["draft"],
                "expected_revision": opened["revision"], "request_id": "unlock-for-tools"}, 200)
-        instruction("调换镜头并改名")
+        instruction(SWAP_AND_RENAME)
         swapped = snap()
         assert [s["id"] for s in swapped["draft"]["shots"]] == [second["id"], first["id"]]
         assert swapped["draft"]["shots"][1]["title"] == "蓝色镜头"
+        wiki = fetch(project_path + "/wiki")
+        assert wiki["index"]["summary"] == "合成 Wiki 摘要"
+        archive = next(item for item in wiki["archives"] if item["object_id"] == first["id"])
+        page = fetch(project_path + f"/archives?archive={archive['id']}&operation=update_shot")
+        commit = page["events"][0]
+        assert commit["actor"] == "agent" and commit["revision"] == swapped["revision"]
+        assert fetch(project_path + f"/message?id={commit['message_id']}")["text"] == SWAP_AND_RENAME
+        assert fetch(project_path + f"/archive-diff?seq={commit['seq']}&archive={archive['id']}")["changes"][0]["after"]["name"] == "蓝色镜头"
         instruction("错误批次")
         assert snap()["draft"] == swapped["draft"] and snap()["revision"] == swapped["revision"]
         assert "commit_edits" not in graph_steps(swapped["event_seq"])
         instruction("检索当前镜头", second["id"])
         assert snap()["work"][second["id"]]["retrieval_id"]
+        before_read = snap()
+        instruction("查询项目和候选", second["id"])
+        assert snap()["draft"] == before_read["draft"] and snap()["revision"] == before_read["revision"]
         before_repeat = snap()
         instruction("重复检索当前镜头", second["id"])
         assert graph_steps(before_repeat["event_seq"]).count("search_shot") == 1
-        pending = instruction("等待后修改", wait=False)
+        pending = instruction(WAIT_AND_RENAME, wait=False)
         until(lambda: (root / "tool-stage").exists())
         manual = snap()
         manual["draft"]["shots"][0]["title"] = "人工保留标题"
@@ -442,7 +547,7 @@ def exercise(root, dsn="", engine="sqlite", browser=False):
         assert "commit_edits" not in graph_steps(manual["event_seq"])
         (root / "tool-stage").unlink()
         (root / "release-tool").unlink()
-        pending = instruction("等待后修改", wait=False)
+        pending = instruction(WAIT_AND_RENAME, wait=False)
         until(lambda: (root / "tool-stage").exists())
         before_review = snap()
         reviewed = submit(project_path + "/commands", {"op": "verify_manual", "shot_id": second["id"],
@@ -474,12 +579,38 @@ def exercise(root, dsn="", engine="sqlite", browser=False):
                 page.on("dialog", lambda dialog: dialog.accept())
                 page.goto(f"http://127.0.0.1:{port}/", wait_until="domcontentloaded")
                 expect(page.locator(".storyboard-node").first).to_have_attribute("data-shot", second["id"])
-                page.get_by_label("剪辑指令").fill("调换镜头并改名")
+                page.get_by_label("剪辑指令").fill(SWAP_AND_RENAME)
                 page.get_by_role("button", name="发送", exact=True).click()
                 expect(page.locator(".storyboard-node").first).to_have_attribute("data-shot", first["id"])
-                conversation = page.get_by_role("log", name="当前素材对话")
-                expect(conversation.get_by_text("调换镜头并改名", exact=True)).to_be_visible()
-                expect(conversation.locator(".chat-turn .chat-agent")).to_be_visible()
+                conversation = page.get_by_role("log", name="当前项目对话")
+                expect(conversation.get_by_text(SWAP_AND_RENAME, exact=True).last).to_be_visible()
+                expect(conversation.locator(".chat-turn .chat-agent").last).to_be_visible()
+                completed = conversation.locator(".chat-turn").filter(has_text=SWAP_AND_RENAME).last
+                expect(completed.get_by_text("已提交", exact=True)).to_be_visible()
+                completed.get_by_role("button", name="片段档案", exact=False).click()
+                expect(page.get_by_role("dialog", name="项目 Wiki")).to_be_visible()
+                expect(page.get_by_role("button", name="蓝色镜头 分镜").first).to_be_visible()
+                page.get_by_role("button", name="关闭项目窗口").click()
+                page.get_by_role("button", name="切换剪辑项目").click()
+                page.get_by_role("button", name="项目 Wiki", exact=True).click()
+                expect(page.get_by_text("合成 Wiki 摘要", exact=True)).to_be_visible()
+                page.get_by_role("button", name="蓝色镜头 分镜").first.click()
+                expect(page.get_by_role("button", name="查看摘要来源")).to_be_visible()
+                page.get_by_role("button", name="查看摘要来源").click()
+                expect(page.get_by_role("region", name="指令原文").get_by_text(SWAP_AND_RENAME, exact=True)).to_be_visible()
+                page.get_by_role("button", name="关闭项目窗口").click()
+                page.get_by_role("button", name="切换剪辑项目").click()
+                page.get_by_role("button", name="已保存偏好").click()
+                page.get_by_role("button", name="新增偏好").click()
+                page.get_by_label("名称", exact=True).fill("测试音频偏好")
+                page.get_by_label("偏好内容", exact=True).fill("保留原声")
+                page.get_by_role("button", name="保存偏好").click()
+                page.get_by_role("button", name="测试音频偏好 保留原声").click()
+                page.get_by_label("偏好内容", exact=True).fill("保留对白")
+                page.get_by_role("button", name="保存更正").click()
+                page.get_by_role("button", name="测试音频偏好 保留对白").click()
+                page.get_by_role("button", name="遗忘").click()
+                expect(page.get_by_role("button", name="测试音频偏好 保留对白")).to_have_count(0)
                 chrome.close()
                 until(lambda: snap()["run"]["status"] not in {"running", "pausing"})
         original = snap()
@@ -502,8 +633,8 @@ def exercise(root, dsn="", engine="sqlite", browser=False):
         assert "请先生成分镜计划" in snap()["run"]["message"]
         before_budget = snap()
         instruction("用完模型轮次")
-        assert graph_steps(before_budget["event_seq"]).count("propose_tools") == 8
-        assert "轮次上限" in snap()["run"]["message"] and snap()["revision"] == before_budget["revision"]
+        assert graph_steps(before_budget["event_seq"]).count("propose_tools") == 3
+        assert "停止重复操作" in snap()["run"]["message"] and snap()["revision"] == before_budget["revision"]
         (root / "release-stage").touch()
         before_auto = snap()
         auto = submit(project_path + "/runs", {"mode": "tools", "query": "生成初剪", "auto_route": True,
@@ -520,6 +651,48 @@ def exercise(root, dsn="", engine="sqlite", browser=False):
         assert snap()["run"]["status"] == "awaiting_confirmation" and snap()["revision"] == ready["revision"]
         assert not (root / "approval-back-edge").exists() and not snap()["delivery"]
         assert len(list((root / "project_outputs").rglob("*.mp4"))) == output_count
+
+        # A new verdict is tied to the exact inspected interval. An earlier Agent pass
+        # cannot authorize export after a definitive rejection of those same bounds.
+        shot = ready["draft"]["shots"][0]
+        key = shot["id"]
+        outcome_file = root / "review-outcome"
+
+        def recheck(outcome, command="仅复核当前镜头"):
+            outcome_file.write_text(outcome, encoding="utf-8")
+            instruction(command, key)
+            result = snap()
+            assert result["revision"] == ready["revision"] and result["draft"] == ready["draft"]
+            return result
+
+        blocked = recheck("blocked")
+        assert blocked["checks"][key] == "agent" and blocked["work"][key]["review_outcome"] == "blocked"
+        shifted = recheck("shifted_pass")
+        assert shifted["checks"][key] == "agent" and shifted["work"][key]["review_outcome"] == "uncertain"
+        alternate = recheck("shifted_reject", "重新精调当前镜头")
+        assert alternate["checks"][key] == "agent" and alternate["work"][key]["review_outcome"] == "reject"
+        assert alternate["work"][key]["review_range"]["start"] > shot["pick"]["start"]
+        assert "保留现有切点与核对状态" in alternate["work"][key]["message"]
+
+        approval = {"expected_revision": ready["revision"], "confirmed": True}
+        rendered = submit(project_path + "/confirm-export", approval, 202)
+        until(lambda: job_finished(rendered["job_id"]))
+        previous_output = Path(snap()["delivery"]["media"]["path"])
+        assert previous_output.is_file()
+
+        rejected = recheck("reject")
+        assert rejected["checks"][key] == "pending" and rejected["work"][key]["review_outcome"] == "reject"
+        assert rejected["run"]["status"] == "needs_input" and not rejected["delivery"]
+        assert previous_output.is_file()
+        submit(project_path + "/confirm-export", approval, 400)
+
+        submit(project_path + "/commands", {"op": "verify_manual", "shot_id": key, "confirmed": True,
+                      "expected_revision": ready["revision"], "request_id": "confirm-after-review"}, 200)
+        disagreement = recheck("reject")
+        assert disagreement["checks"][key] == "manual"
+        assert "保留原人工核对" in disagreement["work"][key]["message"]
+        assert recheck("pass")["checks"][key] == "manual"
+        outcome_file.unlink()
 
         # Assemble two sources on separate tracks. The upper picture and its audio
         # must be visible only during its placement, not appended as a third shot.
@@ -639,7 +812,7 @@ def exercise(root, dsn="", engine="sqlite", browser=False):
                 target = page.locator(f'[data-sequence-clip="{upper_clip["id"]}"] .video-clip-body')
                 expect(target).to_be_visible()
                 target.click()
-                page.get_by_label("剪辑指令").fill("操作上轨并同步预览")
+                page.get_by_label("剪辑指令").fill("新增轨道，把选中片段移动到新轨并裁剪，然后预览；把对应素材改名并移出素材库")
                 page.get_by_role("button", name="发送", exact=True).click()
                 expect(page.locator('[data-video-track="2"]').locator(f'[data-sequence-clip="{upper_clip["id"]}"]')).to_be_visible()
                 expect(page.get_by_role("slider", name="序列播放进度")).to_have_value("0.2")
@@ -657,7 +830,8 @@ def exercise(root, dsn="", engine="sqlite", browser=False):
                 expect(page.get_by_role("button", name="原片", exact=True)).to_have_attribute("aria-pressed", "true")
                 chrome.close()
         else:
-            edited = submit(project_path + "/runs", {"mode": "tools", "query": "操作上轨并同步预览", "allow_cloud": True,
+            edited = submit(project_path + "/runs", {"mode": "tools",
+                            "query": "新增轨道，把选中片段移动到新轨并裁剪，然后预览；把对应素材改名并移出素材库", "allow_cloud": True,
                             "focused_clips": [upper_clip["id"]], "sequence_playhead": .5, "expected_revision": before_tools}, 202)
             until(lambda: job_finished(edited["job_id"]))
             assert any(item["id"] == overlay_asset["id"] for item in fetch("/api/bootstrap")["hidden_media"])
@@ -668,6 +842,121 @@ def exercise(root, dsn="", engine="sqlite", browser=False):
         view = next(event for event in events if event["type"] == "workspace.view")
         assert view["revision"] == committed["revision"] and view["payload"]["view"]["clip_ids"] == [upper_clip["id"]]
         assert any(event["type"] == "catalog.changed" for event in events)
+
+        # Same original, different goals, independent chat and writes. Existing
+        # fixtures mock language/vision but keep transactions and rendering real.
+        primary_id = committed["id"]
+        other = submit("/api/edit-projects", {"create": True, "media_id": committed["media_id"],
+                       "name": "对白合集", "goal": "提取对白", "request_id": "create-other"}, 200)
+        other_path = "/api/edit-projects/" + other["id"]
+        assert primary_id != other["id"] and other["revision"] == 1 and not other["draft"]["shots"]
+        assert fetch(other_path + "/session")["turns"] == []
+        assert fetch(f"/api/edit-projects?media_id={committed['media_id']}")["projects"][1]["id"] == other["id"]
+
+        def send_at(path, query, request_id, selected=(), wait=True):
+            body = {"mode": "tools", "query": query, "request_id": request_id, "allow_cloud": True,
+                    "expected_revision": fetch(path)["revision"], "focused_clips": list(selected)}
+            job = submit(path + "/runs", body, 202)
+            if wait:
+                until(lambda: job_finished(job["job_id"]))
+            return job, body
+
+        pending, _ = send_at(project_path, "把第一个片段移动后等待", "handoff", wait=False)
+        until(lambda: (root / "session-tool-stage").exists())
+        assert fetch(other_path + "/session")["turns"] == []
+        (root / "release-session-tool").touch()
+        until(lambda: job_finished(pending["job_id"]))
+        assert fetch(other_path)["revision"] == 1
+        anchor = fetch(project_path + "/session")["turns"][-1]["last_action"]["clip_id"]
+        first = next(c for c in snap()["draft"]["sequence"]["clips"] if c["id"] == anchor)
+        _, follow = send_at(project_path, "把刚才那段尾部剪掉0.1秒", "follow-up")
+        cut = next(c for c in snap()["draft"]["sequence"]["clips"] if c["id"] == anchor)
+        assert abs(cut["end"] - first["end"] + .1) < 1e-6
+        submit(project_path + "/runs", follow, 202)
+        assert snap()["draft"]["sequence"]["clips"] == fetch(project_path)["draft"]["sequence"]["clips"]
+        assert len([t for t in fetch(project_path+"/session")["turns"] if t["id"] == "follow-up"]) == 1
+        follow_turn = next(t for t in fetch(project_path+"/session")["turns"] if t["id"] == "follow-up")
+        assert follow_turn["model_reply"] == "  已处理该片段。\n" and follow_turn["receipt"]
+
+        (root / "review-outcome").write_text("pass", encoding="utf-8")
+        before = snap()["revision"]
+        send_at(project_path, "复核选中片段：有蓝色画面", "seq-review", [anchor])
+        assert snap()["revision"] == before
+        assert "本地测试桩验证" in fetch(project_path+"/session")["turns"][-1]["receipt"]
+        (root / "review-outcome").write_text("shifted_pass", encoding="utf-8")
+        send_at(project_path, "精调选中片段：有蓝色画面", "seq-refine", [anchor])
+        assert snap()["revision"] == before + 1
+        now = snap()
+        now["draft"]["sequence"]["clips"] = [c for c in now["draft"]["sequence"]["clips"] if c["id"] != anchor]
+        submit(project_path + "/commands", {"op": "set_draft", "draft": now["draft"], "expected_revision": now["revision"],
+               "request_id": "human-delete-anchor"}, 200)
+        rev = snap()["revision"]
+        send_at(project_path, "把刚才那段尾部剪掉0.1秒", "stale-anchor")
+        assert snap()["revision"] == rev
+        assert "没能唯一确认" in fetch(project_path+"/session")["turns"][-1]["reply"]
+
+        send_at(other_path, "只找片：蓝色画面，不要选片或修改时间线", "only-search")
+        found = fetch(other_path)
+        assert found["last_query_run"] and found["draft"] == other["draft"] and found["revision"] == 1
+        raw = "  查阅归档哨兵\n"
+        send_at(other_path, raw, "archive-raw")
+        archived = fetch(other_path + "/session")["turns"][-1]
+        assert archived["instruction"] == raw and archived["receipt"] is None
+        assert archived["model_reply"] == "\n" + "很长的备忘录。"*210 + "\n花园白花原文。  "
+        send_at(other_path, "搜索之前的白花答复", "read-raw")
+        assert fetch(other_path + "/session")["turns"][-1]["model_reply"] == "已从数据库读回原文。"
+        assert fetch(other_path + "/memory")["items"] == []
+        assert fetch(project_path + "/memory")["items"] == []
+        send_at(other_path, "这个项目的目标是什么？", "ask-brief")
+        assert fetch(other_path + "/session")["turns"][-1]["reply"] == "提取对白"
+        initial = fetch(other_path + "/task")["task"]
+        send_at(other_path, "任务约束：对白=保留原声", "task-rule")
+        send_at(other_path, "放宽到45秒，其他不变", "task-limit")
+        send_at(other_path, "目标改成：花园谈话", "task-goal")
+        task = fetch(other_path + "/task")["task"]
+        assert task["id"] == initial["id"] and task["goal"] == "花园谈话"
+        assert task["constraints"] == {"max_seconds": 45, "notes": {"对白": "保留原声"}}
+        assert fetch(other_path)["last_query_run"] is None
+        send_at(other_path, "当前任务目标是什么？", "read-task")
+        assert fetch(other_path + "/task")["task"] == task
+        assert fetch(other_path + "/session")["turns"][-1]["model_reply"] == "花园谈话"
+        send_at(other_path, "新任务：对白合集", "new-task")
+        next_task = fetch(other_path + "/task")["task"]
+        assert next_task["id"] != task["id"] and next_task["constraints"]["max_seconds"] is None
+        send_at(other_path, "新建项目：聚餐混剪", "new-suggestion")
+        assert fetch(other_path + "/session")["turns"][-1]["suggestion"]
+        assert len(fetch(f"/api/edit-projects?media_id={committed['media_id']}")["projects"]) == 2
+        blocked_request = {"mode": "tools", "query": "  查看旧版本时长\n", "request_id": "stale-chat",
+                           "expected_revision": 99999, "allow_cloud": True}
+        submit(other_path + "/runs", blocked_request, 409)
+        submit(other_path + "/runs", blocked_request, 409)
+        rejected = [t for t in fetch(other_path + "/session")["turns"] if t["id"] == "stale-chat"]
+        assert len(rejected) == 1 and rejected[0]["status"] == "rejected" and rejected[0]["instruction"] == blocked_request["query"]
+
+        if browser:
+            with sync_playwright() as pw:
+                chrome = pw.chromium.launch(channel="msedge", headless=True, args=["--enable-unsafe-swiftshader"])
+                page = chrome.new_page(viewport={"width": 1360, "height": 850}, reduced_motion="reduce")
+                page.goto(f"http://127.0.0.1:{port}/", wait_until="domcontentloaded")
+                page.get_by_role("button", name="切换剪辑项目").click()
+                page.get_by_role("button", name="对白合集 提取对白").click()
+                conversation = page.get_by_role("log", name="当前项目对话")
+                expect(conversation.get_by_text("提取对白", exact=True)).to_be_visible()
+                expect(conversation.get_by_text("把第一个片段移动后等待", exact=True)).to_have_count(0)
+                page.reload(wait_until="domcontentloaded")
+                expect(conversation.get_by_text("查阅归档哨兵", exact=True)).to_be_visible()
+                expect(conversation.get_by_text("已从数据库读回原文。", exact=True)).to_be_visible()
+                chrome.close()
+        no_replay = fetch(project_path)
+        stop(child)
+        child = start_server()
+        token = call(port, "/api/bootstrap")[1]["token"]
+        assert fetch(other_path + "/task")["task"]["id"] == next_task["id"]
+        assert any(t["model_reply"] == archived["model_reply"] for t in fetch(other_path + "/session")["turns"])
+        assert fetch(project_path)["revision"] == no_replay["revision"]
+        assert fetch(project_path)["draft"] == no_replay["draft"]
+        send_at(other_path, "当前任务目标是什么？", "read-after-restart")
+        assert fetch(other_path + "/session")["turns"][-1]["model_reply"] == "对白合集"
     finally:
         stop(child)
 

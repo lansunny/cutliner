@@ -1,5 +1,6 @@
 """Deterministic operations on the same video tracks used by the workbench."""
 
+from typing import Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -46,6 +47,11 @@ class TrimClip(ClipArgs):
     end: Second
 
 
+class RelativeTrim(ClipArgs):
+    edge: Literal["start", "end"]
+    delta_seconds: float = Field(ge=-300, le=300)
+
+
 class SplitClip(ClipArgs):
     at: Second = Field(le=MAX_ASSEMBLY_SECONDS, description="播放头在序列上的位置（秒）")
 
@@ -61,6 +67,7 @@ SEQUENCE_TOOLS = {
     "insert_candidate_clip": (InsertCandidate, "将当前原片的真实检索候选直接加入序列，可指定轨道和序列位置"),
     "move_video_clip": (MoveClip, "按真实 clip_id 调整轨道和/或序列位置，不改变原片切点"),
     "trim_video_clip": (TrimClip, "按真实 clip_id 设置原片的入点和出点；不能只凭描述猜测时间"),
+    "trim_clip_relative": (RelativeTrim, "按真实片段 ID 对一个切点加减秒数：片尾剪掉半秒为 end、-0.5"),
     "split_video_clip": (SplitClip, "按序列时间拆分指定视频片段，拆分结果连续摆放"),
     "remove_video_clip": (ClipArgs, "从序列移除指定片段，若关联分镜也删除该分镜；不动源文件"),
     "rename_video_clip": (TitleClip, "给序列片段重命名；若关联分镜则改它的名称，不改素材库名称"),
@@ -71,6 +78,7 @@ def apply_sequence_tool(draft, media_id, name, args, resolve_media, resolve_cand
     shots = {shot["id"]: shot for shot in draft["shots"]}
     clips = timeline_clips(draft, media_id)
     tracks = max((draft.get("sequence") or {}).get("tracks", 1), max((clip["track"] + 1 for clip in clips), default=1))
+    split = None
 
     def clip_on_track(clip):
         return clip["at"] + clip["end"] - clip["start"]
@@ -112,6 +120,8 @@ def apply_sequence_tool(draft, media_id, name, args, resolve_media, resolve_cand
             start, end = pick["start"], pick["end"]
             key, title = media_id, pick.get("title", "候选片段")
         clip = {"id": uuid4().hex, "media_id": key, "title": title[:160], "at": at, "track": track}
+        if name == "insert_candidate_clip":
+            clip.update(run_id=args.run_id, candidate_id=args.candidate_id)
         store_range(clip, start, end)
         clips.append(clip)
     else:
@@ -132,14 +142,20 @@ def apply_sequence_tool(draft, media_id, name, args, resolve_media, resolve_cand
                 clip["at"] = args.at
         elif name == "trim_video_clip":
             store_range(clip, args.start, args.end)
+        elif name == "trim_clip_relative":
+            store_range(clip, clip["start"] + (args.delta_seconds if args.edge == "start" else 0),
+                        clip["end"] + (args.delta_seconds if args.edge == "end" else 0))
         elif name == "split_video_clip":
             if args.at - clip["at"] < .099999 or clip_on_track(clip) - args.at < .099999:
                 raise ValueError("拆分点须在片段内，且两侧均至少 0.1 秒")
             middle = clip["start"] + args.at - clip["at"]
             tail = {k: v for k, v in clip.items() if k != "shot_id"}
             tail.update(id=uuid4().hex, at=args.at, start=middle)
+            if linked and linked["pick"].get("run_id"):
+                tail.update({key: linked["pick"][key] for key in ("run_id", "candidate_id")})
             store_range(clip, clip["start"], middle)
             clips.append(tail)
+            split = {"parent": clip["id"], "child": tail["id"]}
         elif name == "remove_video_clip":
             clips.remove(clip)
             if linked:
@@ -158,5 +174,9 @@ def apply_sequence_tool(draft, media_id, name, args, resolve_media, resolve_cand
     frozen = []
     for clip in clips:
         keys = ("id", "track", "at", "shot_id") if clip.get("shot_id") else ("id", "track", "at", "media_id", "title", "start", "end")
-        frozen.append({key: clip[key] for key in keys})
+        item = {key: clip[key] for key in keys}
+        if not clip.get("shot_id") and clip.get("run_id"):
+            item.update({key: clip[key] for key in ("run_id", "candidate_id")})
+        frozen.append(item)
     draft["sequence"] = {"tracks": tracks, "clips": frozen}
+    return split

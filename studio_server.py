@@ -1,7 +1,6 @@
-r"""Loopback-only cutliner UI/API bridge. No keys are ever sent to the browser.
+"""Loopback-only Cutliner UI/API bridge. No keys are sent to the browser.
 
-Start: D:\CONDA\envs\vlm_agent\python.exe studio_server.py
-Build frontend first with `npm run build` in frontend/.
+Run `python studio_server.py` after building the frontend.
 """
 import argparse
 import asyncio
@@ -14,16 +13,15 @@ import re
 import secrets
 import sqlite3
 import subprocess
+import sys
 import threading
 import time
-from types import SimpleNamespace
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 from uuid import uuid4
 
-import cv2
 import imageio_ffmpeg
 import numpy as np
 
@@ -32,32 +30,36 @@ from mini_agent.video.audio_integrity import verify_export_audio
 from mini_agent.video.audio_visual_events import EVENT_NAMES
 from mini_agent.video.clip_exporter import VideoClipExporter
 from mini_agent.video.clip_validator import ClipSelectionValidator
-from mini_agent.video.collab_edit import (JOB as COLLAB_JOB, LIVE as PROJECT_LIVE, RESUMABLE, Draft, Pick,
-    assembly_issues, current_delivery, event_update, execute_edit, plan_draft, proof_scope, public_project,
+from mini_agent.video.collab_edit import (JOB as COLLAB_JOB, LIVE as PROJECT_LIVE, RESUMABLE,
+    assembly_issues, current_delivery, event_update, execute_edit, public_project,
     render_confirmed, shot_in)
 from mini_agent.video.dialogue import DialogueIndex, choose_dialogue, dialogue_hints, get_transcript, remembered_line
 from mini_agent.video.edit_workflow import (
     REFINE_JOB, WORKFLOW_NAME, RefineShotRequest, ShotWork, framework_available, run_refinement,
 )
-from mini_agent.video.edit_tools import ToolError, apply_tools, confirms_rebuild, execute_tools, has_edit_content, schema_catalog
+from mini_agent.video.edit_tools import confirms_rebuild, execute_tools, has_edit_content, schema_catalog
 from mini_agent.video.edit_timeline import render_video_timeline, timeline_clips, timeline_length
-from mini_agent.video.frame_extractor import _display_frame
 from mini_agent.video.local_search import deliver_first_match
 from mini_agent.video.media_identity import file_version_status, media_id
 from mini_agent.video.job_control import checkpoint, run_sync
 from mini_agent.video.neural_retriever import NeuralVideoRetriever, route_task
+from mini_agent.video import person_index
 from mini_agent.video.reader import VideoReader
 from mini_agent.video.schemas import ClipCandidate, ClipChoice, ClipSelection, VideoTaskSpec
 from mini_agent.video.studio_history import (
     begin_operation, finish_operation, load_history, read_json, save_edit, save_json,
-    scoped_candidate, source_signature,
+    source_signature,
 )
 from mini_agent.video.storyboard import StoryboardAssembly, plan_storyboard, render_storyboard
 from mini_agent.video.task_planner import VideoTaskPlanner
 from studio_agui import PAGE_SIZE as AGUI_PAGE_SIZE, project_stream
+from studio_editing import ProjectEditing, operation_candidates, retrieval_signature, revision_of
+from studio_sessions import request_key
 from studio_jobs import ACTIVE, RETRYABLE, StudioJobs
 from studio_projects import EditProjects, ProjectConflict, fingerprint
 from studio_store import StudioStore
+from studio_thumbnails import ThumbnailCache
+from studio_tool_gateway import EditingToolGateway
 
 ROOT = PROJECT_ROOT
 DATA = ROOT / "studio_data"
@@ -65,15 +67,18 @@ DIST = ROOT / "frontend/dist"
 RUNS_DIR = None
 STORE = None
 PROJECTS = None
+EDITING = None
 TOKEN = secrets.token_urlsafe(32)
 INSTANCE_ID = uuid4().hex
 MEDIA, RUNS, JOBS = {}, {}, {}
 LOCK = threading.RLock()
 BUSY = threading.Lock()
 PREVIEW_LOCK = threading.Lock()
+THUMBNAILS = ThumbnailCache()
 STREAM_SLOTS = threading.BoundedSemaphore(16)
 ALLOWED_ORIGINS = {"http://127.0.0.1:7861", "http://localhost:7861", "http://127.0.0.1:5173", "http://localhost:5173"}
 VIDEO_SUFFIXES = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v"}
+AGENT_JOB_TIMEOUT_SECONDS = float(os.getenv("CUTLINER_AGENT_JOB_TIMEOUT_SECONDS", "600"))
 
 
 def describe_media(path, label=None, category=None, *, role="source"):
@@ -206,6 +211,8 @@ def load_run(folder):
             "updated_at": updated, "active_candidate_id": active,
             "path": str(folder), "events": events,
             "delivery": None, "deliveries": [], "latest_artifact_id": artifacts[0]["id"] if artifacts else None}
+    if state.get("project_id"):
+        item["project_id"] = state["project_id"]
     if transcript:
         item["transcript"] = {name: transcript[name] for name in ("origin", "language", "cue_count", "cache_hit")}
     for artifact in artifacts:
@@ -298,7 +305,10 @@ def terminal_job(record):
             final = "failed" if status == "complete" else status
             message = record.get("error") or record["stage"]
             state.update(status=final, message=message)
-            return ("run." + final, message, None, None)
+            error_code = record.get("error_code")
+            if error_code:
+                state["error_code"] = error_code
+            return ("run." + final, message, None, {"error_code": error_code} if error_code else None)
         try:
             event_update(PROJECTS, scope["project_id"], scope["workflow_id"], finish)
         except ProjectConflict:
@@ -364,11 +374,50 @@ def restore_job(record):
 
 
 JOB_MANAGER = StudioJobs(DATA / "jobs", JOBS, LOCK, BUSY, on_terminal=terminal_job, on_restore=restore_job)
+PERSON_JOB = "person_index"
+
+
+def person_cache(media):
+    return DATA / "person_index" / f'{media["id"]}.json'
+
+
+def read_person_index(media):
+    with LOCK:
+        latest = max((j for j in JOBS.values() if j.get("kind") == PERSON_JOB
+                      and j.get("media_id") == media["id"]), key=lambda j: j["started"], default=None)
+        job = {k: latest.get(k) for k in ("id", "status", "stage", "error")} if latest else None
+    index = read_json(person_cache(media))
+    if index and index.get("version") != person_index.INDEX_VERSION:
+        index = None
+    return {"index": index, "job": job}
 
 
 def spawn_job(kind, body, *, retry_of=None, frozen_ranges=None):
+    if kind == PERSON_JOB:
+        media = registered_media(body["media_id"])
+        if media.get("role") != "source":
+            raise ValueError("请先选中整部原始影片")
+        signature = source_signature(media["path"])
+        person_index.model_paths(DATA / "weights" / "faces")
+        request = {"media_id": media["id"]}
+
+        async def operation(key):
+            def work():
+                metadata = VideoReader().read_metadata(media["path"])
+                index = person_index.analyze(metadata, DATA / "weights" / "faces", checkpoint,
+                    lambda message: job_event(key, {"stage_id": PERSON_JOB, "message": message}))
+                checkpoint()
+                if source_signature(media["path"]) != signature:
+                    raise ValueError("分析期间原影片已修改，请重新导入")
+                save_json(person_cache(media), index)
+                return {"message": "全片人物索引已完成"}
+
+            return await run_sync(work)
+
+        return JOB_MANAGER.submit(kind, operation, request, source_signature=signature,
+                                  scope={"media_name": media["name"]}, retry_of=retry_of)
     if kind == "auto_edit":
-        project = load_project_for_media(body["media_id"])
+        project = EDITING.open(body["media_id"])
         return launch_project(project["id"], {**body, "expected_revision": project["revision"], "mode": "full"})
     fields = {"retrieval": {"media_id", "query", "route", "visual_query_en", "events", "cloud_planning"},
               "review": {"run_id", "candidate_id", "start", "end"},
@@ -519,7 +568,8 @@ async def retrieve_task(meta, task, route, options, on_progress, on_folder=lambd
     folder.mkdir(parents=True)
     save_json(folder / "metadata.json", meta.model_dump(mode="json"))
     save_json(folder / "task.json", {"request": task.query, "task": task.model_dump(mode="json")})
-    save_json(folder / "retrieval_state.json", {"status": "running", "route": route})
+    scope = {k: options[k] for k in ("project_id",) if options.get(k)}
+    save_json(folder / "retrieval_state.json", {**scope, "status": "running", "route": route})
     on_folder(folder)
     if route == "dialogue":
         candidates, report = await retrieve_dialogue(options, task, meta, on_progress)
@@ -529,7 +579,7 @@ async def retrieve_task(meta, task, route, options, on_progress, on_folder=lambd
             task, meta, on_progress=on_progress)
     save_json(folder / "candidates.json", [c.model_dump(mode="json") for c in candidates])
     save_json(folder / "retrieval.json", report)
-    save_json(folder / "retrieval_state.json", {"status": "complete", "route": route, "candidate_count": len(candidates)})
+    save_json(folder / "retrieval_state.json", {**scope, "status": "complete", "route": route, "candidate_count": len(candidates)})
     run = load_run(folder)
     on_run(run)
     stage_id = "refinement" if report.get("details", {}).get("boundary_refinement", {}).get("status") == "ok" else "retrieval"
@@ -556,27 +606,6 @@ async def retrieve_dialogue(body, task, meta, on_progress):
         raise ValueError("源视频在对白检索期间已改变，请重新导入")
     return candidates, {"route": "dialogue", "source_signature": signature, "transcript": transcript,
                         "query_variants": len(queries), "query_seconds": time.perf_counter() - started}
-
-
-def operation_candidates(run, body, metadata):
-    selected = body.get("candidate_id")
-    if ("start" in body or "end" in body) and not selected:
-        raise ValueError("调整范围时需要指定候选片段")
-    if ("start" in body or "end" in body) and (body.get("start") is None or body.get("end") is None):
-        raise ValueError("请填写有效的入点和出点")
-    frozen = body.get("_frozen_ranges")
-    ranges = {r["candidate_id"]: r for r in frozen} if frozen is not None else None
-    candidates = [scoped_candidate(c, metadata,
-                    ranges[c["candidate_id"]]["start"] if ranges is not None else body.get("start"),
-                    ranges[c["candidate_id"]]["end"] if ranges is not None else body.get("end"))
-                  for c in run["candidates"] if (not selected or c["candidate_id"] == selected)
-                  and (ranges is None or c["candidate_id"] in ranges)]
-    if not candidates:
-        raise ValueError("找不到待处理的候选片段")
-    signature = read_json(Path(run["path"]) / "retrieval.json", {}).get("source_signature")
-    if signature and signature != source_signature(metadata.file_path):
-        raise ValueError("源视频已改变，请重新检索后再剪辑")
-    return candidates
 
 
 async def review(key, body, *, persist_in_run=False):
@@ -730,342 +759,24 @@ def export_storyboard(key, body, expected_source):
             "reviewed": False, "message": "分镜成片已导出，未做整片语义复核"}
 
 
-def load_project_for_media(media_id, draft=None):
-    media = registered_media(media_id)
-    if media.get("role") != "source":
-        raise ValueError("请选择原片素材")
-    existing = PROJECTS.for_media(media_id)
-    if existing:
-        return existing
-    initial = Draft.model_validate(draft if draft is not None else {}).model_dump(mode="json")
-    for shot in initial["shots"]:
-        if shot["pick"]:
-            # A deleted legacy candidate should not prevent opening the rest of the draft.
-            try:
-                validate_project_pick(shot["pick"], media)
-            except (ValueError, KeyError, OSError):
-                shot["pick"] = None
-    return PROJECTS.for_media(media_id, initial, source_signature(media["path"]))
-
-
-def validate_project_pick(raw, media):
-    pick = Pick.model_validate(raw)
-    if pick.end > media["duration"] + 1e-6:
-        raise ValueError("选段必须位于原片内")
-    if pick.run_id:
-        run = RUNS[pick.run_id]
-        if run["media_id"] != media["id"] or not any(x["candidate_id"] == pick.candidate_id for x in run["candidates"]):
-            raise ValueError("候选不属于当前素材")
-        recorded = read_json(Path(run["path"]) / "retrieval.json", {}).get("source_signature")
-        if recorded != source_signature(media["path"]):
-            raise ValueError("候选依据的素材版本已失效")
-    return pick
-
-
-def project_candidate(pick, meta):
-    if pick.run_id:
-        run = RUNS[pick.run_id]
-        return operation_candidates(run, pick.model_dump(exclude_none=True), meta)[0], VideoTaskSpec.model_validate(run["task"])
-    return ClipCandidate(candidate_id="manual", start_seconds=pick.start, end_seconds=pick.end,
-                         relevance_score=0., evidence_source="manual_range",
-                         boundary_note="人工选段，尚无模型证据"), VideoTaskSpec(query="手动选段")
-
-
-def revision_of(body):
-    revision = body.get("expected_revision")
-    if type(revision) is not int or revision < 1:
-        raise ValueError("请提供当前剪辑版本")
-    return revision
-
-
-def project_command(project_id, body):
-    project = PROJECTS.get(project_id)
-    media = registered_media(project["media_id"])
-    expected = revision_of(body)
-    request_id = body.get("request_id")
-    if not isinstance(request_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,120}", request_id):
-        raise ValueError("请提供有效的操作编号")
-    op = body.get("op")
-    if not isinstance(op, str):
-        raise ValueError("请提供剪辑操作")
-    shot_id = None
-    draft = None
-    if op in {"set_draft", "restore_revision"}:
-        raw = body.get("draft") if op == "set_draft" else PROJECTS.revision(project_id, revision_of({"expected_revision": body.get("revision")}))
-        draft = Draft.model_validate(raw).model_dump(mode="json")
-        for shot in draft["shots"]:
-            if shot["pick"]:
-                validate_project_pick(shot["pick"], media)
-        if draft.get("sequence"):
-            timeline_sources(timeline_clips(draft, media["id"]))
-    elif op == "verify_manual":
-        shot_id = body.get("shot_id")
-        shot = shot_in(project, shot_id)
-        if not shot or not shot["pick"] or body.get("confirmed") is not True:
-            raise ValueError("请先选片并明确标记为人工核对")
-        validate_project_pick(shot["pick"], media)
-    else:
-        raise ValueError("不支持的剪辑操作")
-
-    def edit(current):
-        if draft is not None:
-            current["draft"] = draft
-            keep = {s["id"] for s in draft["shots"]}
-            current["checks"] = {k: v for k, v in current.get("checks", {}).items() if k in keep}
-            message = "时间线已更新"
-        else:
-            shot = shot_in(current, shot_id)
-            current.setdefault("checks", {})[shot_id] = {"status": "manual", "key": proof_scope(current, shot),
-                                                         "request_id": request_id}
-            message = "当前选段已由人工核对"
-        run = current["run"]
-        if run and run["status"] in {"awaiting_confirmation", "needs_input", "delivered"}:
-            issues = assembly_issues(current)
-            run.update(status="needs_input" if issues else "awaiting_confirmation",
-                       message=issues[0] if issues else "初剪就绪，等待确认导出")
-        return ("user." + op, message, shot_id, None)
-    return public_project(PROJECTS.change(project_id, edit, expected=expected, request_id=request_id,
-                                          request_hash=fingerprint(body)))
-
-
-def timeline_sources(clips):
-    assets = {}
-    for clip in clips:
-        key = clip["media_id"]
-        if key not in assets:
-            if key not in MEDIA:
-                raise ValueError("时间线包含无法访问的素材")
-            asset = registered_media(key)
-            if asset.get("role") != "source":
-                raise ValueError("时间线只能使用素材库中的视频")
-            assets[key] = asset
-        if clip["end"] > assets[key]["duration"] + 1e-6:
-            raise ValueError("时间线片段超过素材时长")
-    return assets
-
-
-def editing_tool_gateway(project_id, workflow_id, media, metadata, search, directory, notify, cloud, instruction=""):
-    def source_ok():
-        checkpoint()
-        if source_signature(metadata.file_path) != source_signature_for_job:
-            raise ProjectConflict("原片已改变，请重新导入")
-    source_signature_for_job = PROJECTS.get(project_id)["source_signature"]
-
-    def get_run(run_id):
-        run = RUNS.get(run_id)
-        if (not run or run["media_id"] != media["id"] or
-                read_json(Path(run["path"]) / "retrieval.json", {}).get("source_signature") != source_signature_for_job):
-            raise ToolError("候选检索不属于当前素材或已失效")
-        return run
-
-    def candidate_list(project, shot_id, run_id):
-        source_ok()
-        shot = shot_in(project, shot_id)
-        if not shot:
-            raise ToolError("工具引用的镜头不存在")
-        work = public_project(project)["work"].get(shot_id, {})
-        run_id = run_id or work.get("retrieval_id") or (shot["pick"] or {}).get("run_id")
-        if not run_id:
-            with LOCK:
-                run_id = next((r["id"] for r in sorted(RUNS.values(), key=lambda r: -r["updated_at"])
-                               if r["media_id"] == media["id"]), None)
-        if not run_id:
-            return {"run_id": None, "candidates": [], "message": "还没有候选，可先检索该镜头"}
-        run = get_run(run_id)
-        return {"run_id": run_id, "query": run["request"], "candidates": [
-            {"candidate_id": row["candidate_id"], "start": row["start_seconds"], "end": row["end_seconds"],
-             "evidence": [ev["label"][:120] for ev in row.get("model_evidence", [])[:3]]}
-            for row in run["candidates"][:12]]}
-
-    def candidate(_, shot_id, run_id, candidate_id):
-        run = get_run(run_id)
-        found = next((row for row in run["candidates"] if row["candidate_id"] == candidate_id), None)
-        if found is None:
-            raise ToolError("检索结果里没有这个候选")
-        return {"run_id": run_id, "candidate_id": candidate_id, "title": run.get("request", "候选片段") or "候选片段",
-                "start": found["start_seconds"], "end": found["end_seconds"]}
-
-    def live(snapshot, active, current):
-        source_ok()
-        if active["status"] != "running" or current.get("checks") != snapshot.get("checks"):
-            raise ProjectConflict("任务已暂停，或用户已变更复核")
-
-    def resolve_media(key):
-        return registered_media(key)
-
-    def write(snapshot, commands):
-        source_ok()
-        revised = apply_tools(snapshot["draft"], commands, candidate, lambda pick: validate_project_pick(pick, media),
-                              lambda revision: PROJECTS.revision(project_id, revision), media_id=media["id"], resolve_media=resolve_media)
-        if revised.get("sequence"):
-            timeline_sources(timeline_clips(revised, media["id"]))
-        def commit(p, active):
-            live(snapshot, active, p)
-            p["draft"] = revised
-            ids = {x["id"] for x in revised["shots"]}
-            p["checks"] = {key: value for key, value in p.get("checks", {}).items() if key in ids}
-            return ("tools.applied", "Agent 剪辑工具已提交", None, {"tools": [name for name, _ in commands]})
-        return event_update(PROJECTS, project_id, workflow_id, commit, expected=snapshot["revision"])
-
-    def public_asset(item):
-        return {k: item[k] for k in ("id", "name", "duration", "favorite")} | {"hidden": bool(item.get("library_hidden"))}
-
-    def list_media(args):
-        query = args.query.strip().casefold()
-        with LOCK:
-            rows = [public_asset(item) for item in MEDIA.values() if item.get("role") == "source"
-                    and (args.include_hidden or not item.get("library_hidden"))
-                    and (query in item["name"].casefold() or query in item["filename"].casefold())]
-        return {"media": rows[:60], "total": len(rows)}
-
-    def list_media_runs(args):
-        key = args.media_id or media["id"]
-        with LOCK:
-            if key not in MEDIA or MEDIA[key].get("role") != "source":
-                raise ToolError("素材不存在")
-            rows = [run for run in RUNS.values() if run["media_id"] == key]
-            rows.sort(key=lambda run: run.get("updated_at", 0), reverse=True)
-            return {"runs": [{"run_id": run["id"], "query": run["request"], "candidate_count": len(run["candidates"])}
-                             for run in rows[:30]]}
-
-    async def catalog(snapshot, name, args):
-        imported = None
-        if name == "import_media_path":
-            path = Path(args.path)
-            match = re.search(re.escape(args.path) + r"(?=$|[\s\"'`，。；、,;）)\]])", instruction)
-            if not path.is_absolute() or not match or ".." in path.parts:
-                raise ToolError("请在本次指令中直接给出要导入的视频绝对路径")
-            imported = await run_sync(describe_media, path)
-        with LOCK:
-            if imported:
-                previous = MEDIA.get(imported["id"], imported)
-                item = {**previous, "role": "source", "library_hidden": False, "updated_at": time.time()}
-                if media_id(item["path"]) != item["id"]:
-                    raise ToolError("文件导入期间发生变化")
-                message = "已将指定视频加入素材库"
-            else:
-                changes = args.model_dump(exclude_none=True, exclude={"media_id"})
-                item = media_preferences(MEDIA[args.media_id], changes)
-                message = "已从素材库移除，原文件和序列引用仍保留" if changes.get("hidden") is True else (
-                    "已恢复到素材库" if changes.get("hidden") is False else "素材信息已更新")
-            def commit(p, active):
-                live(snapshot, active, p)
-                return ("catalog.changed", message, None, {"tools": [name]})
-            latest = event_update(PROJECTS, project_id, workflow_id, commit, expected=snapshot["revision"], catalog_asset=item)
-            MEDIA[item["id"]] = item
-        return {"ok": True, "media": public_asset(item), "message": message}, latest
-
-    def view(snapshot, name, args):
-        command = args.model_dump(exclude_none=True)
-        clips = {c["id"]: c for c in timeline_clips(snapshot["draft"], media["id"])}
-        terminal = False
-        if name == "layout_storyboard":
-            ids = [node["shot_id"] for node in command["nodes"]]
-            if len(ids) != len(set(ids)) or not all(shot_in(snapshot, key) for key in ids):
-                raise ToolError("画布位置只能引用互不重复的现有镜头")
-            command = {"board_nodes": command["nodes"]}
-        else:
-            if not command:
-                raise ToolError("未指定需要更新的视图")
-            if args.open_media_id:
-                if len(command) != 1 or resolve_media(args.open_media_id).get("role") != "source":
-                    raise ToolError("切换素材必须单独执行，而且只能打开素材库中的视频")
-                terminal = args.open_media_id != media["id"]
-            if args.history_run_id:
-                if len(command) != 1:
-                    raise ToolError("打开历史检索必须单独执行")
-                get_run(args.history_run_id)
-            if args.candidate_id or args.candidate_run_id:
-                if not args.candidate_id or not args.candidate_run_id or set(command) - {"candidate_id", "candidate_run_id", "shot_id"}:
-                    raise ToolError("预览候选须同时提供检索与候选编号，不和其他视图操作混合")
-                candidate(snapshot, args.shot_id, args.candidate_run_id, args.candidate_id)
-            if args.shot_id and not shot_in(snapshot, args.shot_id):
-                raise ToolError("选中的镜头不存在")
-            selected = args.clip_ids or []
-            if len(selected) != len(set(selected)) or any(key not in clips for key in selected):
-                raise ToolError("选中的序列片段不存在或重复")
-            if args.monitor == "fine_tune" and len(selected) != 1:
-                raise ToolError("原片精调必须指定一个序列片段")
-            delivery = current_delivery(snapshot)
-            if args.monitor == "delivery" and not delivery:
-                raise ToolError("当前版本还没有成片，请先由用户确认导出")
-            if args.monitor == "sequence" and not clips:
-                raise ToolError("当前序列还没有能播放的片段")
-            if args.position is not None or args.playing is not None:
-                command.setdefault("monitor", "sequence" if selected else "source")
-                frame = command["monitor"]
-                limit = (sum(clips[key]["end"] - clips[key]["start"] for key in selected) if selected else timeline_length(clips.values())) if frame == "sequence" else (
-                    delivery["media"]["duration"] if frame == "delivery" else resolve_media(clips[selected[0]]["media_id"])["duration"] if frame == "fine_tune" else media["duration"])
-                if args.position is not None and args.position > limit + 1e-6:
-                    raise ToolError("播放位置超出了对应素材的范围")
-        message = "已同步工作台视图"
-        def commit(p, active):
-            live(snapshot, active, p)
-            return ("workspace.view", message, None, {"tools": [name], "view": command})
-        latest = event_update(PROJECTS, project_id, workflow_id, commit, expected=snapshot["revision"])
-        return {"ok": True, "message": message, "terminal": terminal}, latest
-
-    async def stage(snapshot, mode, shot_id):
-        source_ok()
-        current = PROJECTS.get(project_id)
-        if current["revision"] != snapshot["revision"] or current.get("checks") != snapshot.get("checks"):
-            raise ProjectConflict("时间线已变化")
-        shot = shot_in(current, shot_id)
-        if mode == "full" and not current["draft"]["shots"]:
-            raise ToolError("请先生成分镜计划")
-        if mode != "full" and (not shot or (shot["locked"] and mode != "review")):
-            raise ToolError("镜头不可用或已锁定")
-        if mode in {"refine", "review"} and not shot["pick"]:
-            raise ToolError("请先为该镜头选片")
-        result = await execute_edit(PROJECTS, project_id, workflow_id, metadata, cloud, search, project_candidate,
-                                    directory / uuid4().hex, notify, scoped_mode=mode, scoped_shot=shot_id,
-                                    scoped_baseline=(snapshot["revision"], snapshot.get("checks")))
-        latest = PROJECTS.get(project_id)
-        if result.get("conflict") or (latest["revision"], latest.get("checks")) != (result["revision"], result["checks"]):
-            raise ProjectConflict("时间线已变化，停止后续操作")
-        result.pop("checks")
-        if mode == "full":
-            return result, latest
-        return {**result, "revision": latest["revision"], "shot": shot_in(latest, shot_id)}, latest
-
-    async def plan(snapshot, prompt):
-        source_ok()
-        if any(s["locked"] for s in snapshot["draft"]["shots"]):
-            raise ToolError("计划中存在锁定镜头，不能重建")
-        if has_edit_content(snapshot["draft"]) and not confirms_rebuild(instruction):
-            raise ToolError("重建会替换现有分镜。若确定，请发送「确认重建：你的剪辑需求」。")
-        if not prompt.strip():
-            raise ToolError("重新规划需要具体需求")
-        notify("正在生成新的分镜计划")
-        next_draft = await plan_draft(prompt.strip(), None)
-        def commit(p, state):
-            source_ok()
-            if p.get("checks") != snapshot.get("checks") or state["status"] != "running":
-                raise ProjectConflict("用户已修改复核或暂停任务")
-            p.update(draft=next_draft, checks={})
-            state["shots"] = {}
-            return ("plan.ready", "已提交新的分镜计划", None, None)
-        latest = event_update(PROJECTS, project_id, workflow_id, commit, expected=snapshot["revision"])
-        return {"ok": True, "draft": latest["draft"], "revision": latest["revision"], "message": "分镜计划已生成"}, latest
-
-    def export_issues(snapshot):
-        source_ok()
-        issues = assembly_issues(snapshot)
-        if not issues:
-            timeline_sources(timeline_clips(snapshot["draft"], media["id"]))
-        return issues
-
-    return SimpleNamespace(write=write, stage=stage, plan=plan, candidates=candidate_list,
-                           media=list_media, history=list_media_runs, catalog=catalog, view=view,
-                           export_issues=export_issues)
-
-
 def launch_project(project_id, body, *, continue_run=False, export=False):
     if not framework_available():
         raise ValueError("请先安装 requirements-agent.txt")
     expected = revision_of(body)
     with LOCK:
         project = PROJECTS.get(project_id)
+        turn_key = None
+        turn_hash = None
+        if not continue_run and not export and body.get("mode") == "tools":
+            turn_key = request_key(body.get("request_id", uuid4().hex))
+            turn_hash = fingerprint(body)
+            saved = PROJECTS.sessions.by_request(project_id, turn_key)
+            if saved:
+                if saved.get("request_hash") != turn_hash:
+                    raise ProjectConflict("请求编号已用于不同指令")
+                if saved["status"] == "rejected":
+                    raise ProjectConflict(saved["receipt"])
+                return {"project": public_project(project)}
         if expected != project["revision"]:
             raise ProjectConflict("时间线已更新，请确认当前版本")
         media = registered_media(project["media_id"])
@@ -1081,17 +792,20 @@ def launch_project(project_id, body, *, continue_run=False, export=False):
         query = body.get("query", "")
         if not isinstance(query, str) or not isinstance(mode, str):
             raise ValueError("剪辑模式或需求无效")
-        query = query.strip()
+        submitted_text, query = query, query.strip()
         replace_plan = not continue_run and mode == "full" and bool(query)
         if export:
             if body.get("confirmed") is not True:
                 raise ValueError("请先明确确认导出")
             issues = assembly_issues(project)
+            with PROJECTS.store.connection() as conn:
+                if issue := PROJECTS.sessions.duration_issue(conn, project):
+                    issues.append(issue)
             if issues:
                 raise ValueError(issues[0])
-            picks = [validate_project_pick(s["pick"], media) for s in project["draft"]["shots"] if s["pick"]]
+            picks = [EDITING.validate_pick(s["pick"], media, project_id) for s in project["draft"]["shots"] if s["pick"]]
             sequence = timeline_clips(project["draft"], media["id"]) if project["draft"].get("sequence") else []
-            sequence_assets = timeline_sources(sequence)
+            sequence_assets = EDITING.timeline_sources(sequence)
             sequence_signatures = {key: source_signature(item["path"]) for key, item in sequence_assets.items()}
         elif continue_run:
             if previous.get("mode") == "tools":
@@ -1142,18 +856,22 @@ def launch_project(project_id, body, *, continue_run=False, export=False):
                      "requires_cloud": cloud, "shots": {} if replace_plan else previous.get("shots", {})}
             if mode == "tools":
                 state["workspace_context"] = {"selected_clip_ids": focused, "sequence_playhead": playhead}
+                state.update(turn_id=turn_key, turn_hash=turn_hash,
+                             context_revision=project["context_revision"])
         state["attempt_id"] = uuid4().hex
 
         def begin(p):
             if (p["run"] or {}).get("status") in PROJECT_LIVE:
                 raise ProjectConflict("当前项目已有后台任务")
+            state["task_id"] = p.get("active_task_id") if mode == "tools" or export else None
             p["run"] = state
             return ("export.confirmed" if export else "run.started", state["message"], shot_id, None)
-        confirm_key = body.get("request_id") if export else None
+        confirm_key = body.get("request_id") if export else turn_key
         if confirm_key is not None and (not isinstance(confirm_key, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,120}", confirm_key)):
             raise ValueError("导出请求编号无效")
         prepared = PROJECTS.change(project_id, begin, expected=expected, request_id=confirm_key,
-                                   request_hash=fingerprint("confirm_export", expected))
+                                    request_hash=turn_hash if turn_key else fingerprint("confirm_export", expected),
+                                    conversation={"instruction": submitted_text} if turn_key else None)
         if prepared["run"]["id"] != workflow_id:
             return {"project": public_project(prepared)}
 
@@ -1204,30 +922,39 @@ def launch_project(project_id, body, *, continue_run=False, export=False):
                 return {"message": result["run"]["message"], "project_id": project_id}
 
             async def search(task, route, allow, notify):
-                outcome = await retrieve_task(metadata, task, route, {"allow_cloud": allow, "cloud_planning": allow},
+                outcome = await retrieve_task(metadata, task, route, {"allow_cloud": allow, "cloud_planning": allow,
+                                                                     "project_id": project_id},
                                               lambda event: notify(event.get("message", "正在检索")))
                 return outcome["run"]
             def existing(run_id, meta):
                 run = RUNS.get(run_id)
-                if run and read_json(Path(run["path"])/"retrieval.json", {}).get("source_signature") == source_signature(meta.file_path):
+                if run and run.get("project_id") in (None, project_id) and retrieval_signature(run) == source_signature(meta.file_path):
                     return run
             search.existing = existing
             directory = DATA / "project_work" / key
             def notify(message):
                 job_event(key, {"stage_id": "review", "message": message})
             if mode == "tools":
-                gateway = editing_tool_gateway(project_id, workflow_id, media, metadata, search, directory, notify, cloud, state["prompt"])
+                gateway = EditingToolGateway(
+                    editing=EDITING, project_id=project_id, workflow_id=workflow_id, source_media=media,
+                    metadata=metadata, search=search, directory=directory, notify=notify, cloud=cloud,
+                    instruction=state["prompt"], media_index=MEDIA, lock=LOCK, describe_media=describe_media,
+                    media_preferences=media_preferences,
+                )
                 checked = await execute_tools(PROJECTS, project_id, workflow_id, state["prompt"], state.get("shot_id"),
                                               expected, gateway, notify, state.get("workspace_context"),
-                                              expected_checks=prepared.get("checks", {}))
+                                              expected_checks=prepared.get("checks", {}),
+                                              expected_context_revision=state["context_revision"], turn_id=turn_key)
+                PROJECTS.wiki.schedule(project_id, turn_key, authorized=cloud)
             else:
-                checked = await execute_edit(PROJECTS, project_id, workflow_id, metadata, cloud, search, project_candidate,
+                checked = await execute_edit(PROJECTS, project_id, workflow_id, metadata, cloud, search, EDITING.candidate_for,
                                              directory, notify)
             return {**checked, "project_id": project_id}
         try:
             launched = JOB_MANAGER.submit(COLLAB_JOB, operation, {"media_id": media["id"], "query": query},
                                            source_signature=signature, scope={"project_id": project_id, "workflow_id": workflow_id},
-                                           requires_cloud=cloud and not export)
+                                           requires_cloud=cloud and not export,
+                                           timeout_seconds=AGENT_JOB_TIMEOUT_SECONDS if mode == "tools" and not export else None)
         except Exception:
             def fail(_, current):
                 current.update(status="failed", message="未能启动后台任务")
@@ -1282,8 +1009,19 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("ETag", etag)
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.end_headers()
-        self.wfile.write(raw)
+        try:
+            self.end_headers()
+            self.wfile.write(raw)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+
+    def unexpected_error(self, error):
+        if storage_error(error):
+            return self.send_json({"error": "数据库暂不可用，请检查本地数据库后再试"}, 503)
+        reference = uuid4().hex[:8]
+        print(f"Cutliner request [{reference}] {self.command} {urlparse(self.path).path}: {type(error).__name__}",
+              file=sys.stderr, flush=True)
+        return self.send_json({"error": f"服务处理本次操作时出错（编号 {reference}）。请先刷新检查状态，再查看服务终端。"}, 500)
 
     def send_project_stream(self, project_id, after):
         if not STREAM_SLOTS.acquire(blocking=False):
@@ -1320,6 +1058,10 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         parts = parsed.path.strip("/").split("/")
         try:
+            if len(parts) == 4 and parts[:2] == ["api", "media"] and parts[3] == "people":
+                if self.headers.get("X-Studio-Token") != TOKEN:
+                    return self.send_json({"error": "本地请求验证失败，请刷新页面"}, 403)
+                return self.send_json(read_person_index(registered_media(parts[2])))
             if parsed.path == "/api/health":
                 try:
                     if STORE:
@@ -1355,11 +1097,49 @@ class Handler(BaseHTTPRequestHandler):
                                  "collaborative_edit": framework_available(), "multitrack_edit": framework_available(), "ag_ui": True},
                     "events": [{"value": k, "label": v} for k, v in EVENT_NAMES.items()],
                     "active_job": active_job, "latest_job": latest_job}, etag=etag)
-            if len(parts) in (3, 4) and parts[:2] == ["api", "edit-projects"]:
+            if len(parts) in (2, 3, 4) and parts[:2] == ["api", "edit-projects"]:
                 if self.headers.get("X-Studio-Token") != TOKEN:
                     return self.send_json({"error": "本地请求验证失败，请刷新页面"}, 403)
+                params = parse_qs(parsed.query)
+                if len(parts) == 2:
+                    media_id = params.get("media_id", [""])[0]
+                    if not media_id:
+                        with LOCK:
+                            sources = {key for key, item in MEDIA.items() if item.get("role", "source") == "source"}
+                        return self.send_json({"projects": [p for p in PROJECTS.project_catalog() if p["media_id"] in sources]})
+                    registered_media(media_id)
+                    return self.send_json({"projects": PROJECTS.list_for_media(media_id)})
                 if len(parts) == 3:
                     return self.send_json(public_project(PROJECTS.get(parts[2])))
+                if parts[3] == "session":
+                    return self.send_json(PROJECTS.sessions.history(parts[2],
+                        before=int(params.get("before", [str(2**53)])[0]), limit=int(params.get("limit", ["30"])[0])))
+                if parts[3] == "task":
+                    task = PROJECTS.sessions.task(parts[2])
+                    return self.send_json({"task": task.view() if task else None})
+                if parts[3] in {"wiki", "archives", "archive-diff", "message"}:
+                    def param(name, default=None):
+                        return params.get(name, [default])[0]
+                    offset = int(param("offset", "0"))
+                    if not 0 <= offset <= 10000:
+                        raise ValueError("分页超出范围")
+                    if parts[3] == "wiki":
+                        return self.send_json(PROJECTS.wiki.read(parts[2], param("archive"), offset))
+                    if parts[3] == "archive-diff":
+                        return self.send_json(PROJECTS.archives.difference(parts[2], int(param("seq", "0")),
+                                                                          param("archive"), offset))
+                    if parts[3] == "message":
+                        return self.send_json(PROJECTS.sessions.read_message(parts[2], param("id", ""), offset))
+                    return self.send_json(PROJECTS.archives.search(parts[2], query=param("q", "")[:200],
+                        archive=param("archive"), task=param("task"), operation=param("operation"), offset=offset,
+                        revision=int(param("revision")) if param("revision") else None,
+                        before=int(param("before")) if param("before") else None))
+                if parts[3] == "memory":
+                    offset = int(params.get("offset", ["0"])[0])
+                    if not 0 <= offset <= 10000:
+                        raise ValueError("项目记忆分页超出范围")
+                    items = PROJECTS.sessions.memory(parts[2], params.get("q", [""])[0][:200], offset=offset, limit=31)
+                    return self.send_json({"items": items[:30], "next_offset": offset+30 if len(items) > 30 else None})
                 if parts[3] == "stream":
                     params = parse_qs(parsed.query)
                     after = int(params.get("after", [self.headers.get("Last-Event-ID") or "0"])[0])
@@ -1415,33 +1195,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_file(compatible_preview(registered_media(parts[2]), start, end))
             if len(parts) == 3 and parts[:2] == ["api", "thumb"]:
                 media = registered_media(parts[2])
-                at = float(parse_qs(parsed.query).get("t", ["1"])[0])
-                if not math.isfinite(at):
-                    raise ValueError("Invalid time")
-                at = max(0, min(at, media["duration"] - 0.04))
-                folder = DATA / "thumbs"
-                folder.mkdir(parents=True, exist_ok=True)
-                target = folder / f"{media['id']}_{at:.2f}.jpg"
-                if not target.exists():
-                    capture = cv2.VideoCapture(media["path"])
-                    try:
-                        capture.set(cv2.CAP_PROP_POS_MSEC, at * 1000)
-                        ok, frame = capture.read()
-                        if not ok:
-                            raise ValueError("无法解码缩略图")
-                        frame = _display_frame(frame, capture, max_side=640)
-                        ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 83])
-                        if not ok:
-                            raise ValueError("无法保存缩略图")
-                        temporary = folder / f".{uuid4().hex}.tmp"
-                        try:
-                            temporary.write_bytes(encoded.tobytes())
-                            temporary.replace(target)
-                        finally:
-                            temporary.unlink(missing_ok=True)
-                    finally:
-                        capture.release()
-                return self.send_file(target)
+                try:
+                    at = float(parse_qs(parsed.query).get("t", ["1"])[0])
+                except ValueError:
+                    raise ValueError("缩略图时间无效，请重新定位") from None
+                return self.send_file(THUMBNAILS.get(DATA / "thumbs", media, at))
             if len(parts) == 3 and parts[:2] == ["api", "waveform"]:
                 media = registered_media(parts[2])
                 folder = DATA / "waveforms"
@@ -1469,14 +1227,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file(requested if requested.is_file() else DIST / "index.html")
         except (KeyError, StopIteration):
             self.send_json({"error": "资源不存在，请刷新素材库"}, 404)
-        except (ValueError, OSError) as error:
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+        except ValueError as error:
             self.send_json({"error": str(error)[:500]}, 400)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+        except OSError:
+            self.send_json({"error": "无法读取本地文件，请检查素材是否移动或读写权限是否变化"}, 400)
         except Exception as error:
-            if not storage_error(error):
-                raise
-            self.send_json({"error": "数据库暂不可用"}, 503)
+            self.unexpected_error(error)
 
     def do_POST(self):
         if not self.valid_host() or self.headers.get("X-Studio-Token") != TOKEN or (self.headers.get("Origin") and self.headers["Origin"] not in ALLOWED_ORIGINS):
@@ -1514,14 +1272,30 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError("请求内容必须为对象")
             parts = urlparse(self.path).path.strip("/").split("/")
+            if len(parts) == 4 and parts[:2] == ["api", "media"] and parts[3] == "people":
+                return self.send_json(spawn_job(PERSON_JOB, {"media_id": parts[2]}), 202)
             if parts == ["api", "edit-projects"]:
-                return self.send_json(public_project(load_project_for_media(body.get("media_id"), body.get("legacy_draft"))))
+                project = EDITING.create(body) if body.get("create") is True else EDITING.open(body.get("media_id"), body.get("legacy_draft"))
+                return self.send_json(public_project(project))
             if len(parts) == 4 and parts[:2] == ["api", "edit-projects"]:
                 project_id, method = parts[2:]
                 if method == "commands":
-                    return self.send_json(project_command(project_id, body))
+                    return self.send_json(EDITING.command(project_id, body))
+                if method == "brief":
+                    return self.send_json(public_project(PROJECTS.update_brief(project_id, body)))
+                if method == "memory":
+                    return self.send_json({"item": PROJECTS.sessions.manage_memory(project_id, body)})
                 if method == "runs":
-                    return self.send_json(launch_project(project_id, body), 202)
+                    raw = body.get("query")
+                    if body.get("mode") != "tools" or not isinstance(raw, str) or not 1 <= len(raw.strip()) <= 2000:
+                        return self.send_json(launch_project(project_id, body), 202)
+                    body.setdefault("request_id", uuid4().hex)
+                    key = request_key(body["request_id"])
+                    try:
+                        return self.send_json(launch_project(project_id, body), 202)
+                    except ValueError as error:
+                        PROJECTS.sessions.rejected(project_id, key, fingerprint(body), raw, str(error)[:500])
+                        raise
                 if method == "control":
                     return self.send_json(control_project(project_id, body))
                 if method == "confirm-export":
@@ -1572,16 +1346,21 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": "Not found"}, 404)
         except ProjectConflict as error:
             self.send_json({"error": str(error)}, 409)
-        except (ValueError, OSError, KeyError) as error:
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+        except json.JSONDecodeError:
+            self.send_json({"error": "请求数据不完整或格式无效，请刷新工作台后再试"}, 400)
+        except (ValueError, KeyError) as error:
             self.send_json({"error": str(error)[:500]}, 400)
+        except OSError:
+            self.send_json({"error": "无法读写本地文件，请检查文件位置、读写权限和磁盘空间"}, 400)
         except Exception as error:
-            if not storage_error(error):
-                raise
-            self.send_json({"error": "数据库暂不可用"}, 503)
+            self.unexpected_error(error)
 
     def send_file(self, path):
         if not path.is_file():
-            return self.send_json({"error": "请先在 frontend 中执行 npm run build"}, 404)
+            reason = "工作台资源未构建，请先在 frontend 中执行 npm run build" if path.is_relative_to(DIST) else "本地文件已移动、删除或暂不可访问"
+            return self.send_json({"error": reason}, 404)
         size = path.stat().st_size
         start, end, status = 0, size - 1, 200
         header = self.headers.get("Range", "")
@@ -1622,12 +1401,13 @@ class Handler(BaseHTTPRequestHandler):
                         break
                     self.wfile.write(data)
                     remaining -= len(data)
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-            pass
+        except OSError:
+            # File headers have already been sent; do not write a second response.
+            self.close_connection = True
 
 
 def main():
-    global DATA, RUNS_DIR, STORE, JOB_MANAGER, PROJECTS
+    global DATA, RUNS_DIR, STORE, JOB_MANAGER, PROJECTS, EDITING
     cli = argparse.ArgumentParser(description="Cutliner local web workspace")
     cli.add_argument("--port", type=int, default=7861)
     cli.add_argument("--data-dir", type=Path, default=os.getenv("CUTLINER_DATA_DIR"))
@@ -1646,6 +1426,7 @@ def main():
     except Exception as error:
         raise SystemExit(f"Could not start {STORE.backend} storage ({type(error).__name__}); check local database configuration.") from None
     PROJECTS = EditProjects(STORE)
+    EDITING = ProjectEditing(PROJECTS, registered_media, RUNS)
     JOB_MANAGER = StudioJobs(DATA / "jobs", JOBS, LOCK, BUSY, on_terminal=terminal_job, on_restore=restore_job, store=STORE)
     ALLOWED_ORIGINS.update((f"http://127.0.0.1:{args.port}", f"http://localhost:{args.port}"))
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)

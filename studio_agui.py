@@ -1,5 +1,7 @@
 """Read-only AG-UI projection of Cutliner's committed project log."""
 
+import re
+
 from studio_store import encode
 
 PROJECT_EVENT = "cutliner.project.event"
@@ -14,6 +16,12 @@ _FINISH = {
 _ERROR = {"run.failed", "run.interrupted"}
 _VISIBLE_PAYLOAD = {"tools", "retrieval_id", "edit_batches", "stages", "rejected", "view", "step"}
 _STATE_FIELDS = ("id", "status", "message", "requires_cloud", "mode")
+_BINDING_STATES = {"unresolved", "project", "bound", "ambiguous"}
+_ARCHIVE_ID = re.compile(r"[a-f0-9]{32}")
+
+
+def _archive_ids(items):
+    return [item for item in items if isinstance(item, str) and _ARCHIVE_ID.fullmatch(item)] if isinstance(items, list) else []
 
 
 def _frame(event, seq=None):
@@ -42,6 +50,10 @@ def _project_event(event):
     # Do not forward conflict proposals, prompts, model reasoning or raw tool arguments.
     public = {key: event[key] for key in ("seq", "type", "message", "project_id", "revision", "shot_id", "run_id")}
     public["payload"] = {k: v for k, v in event["payload"].items() if k in _VISIBLE_PAYLOAD}
+    if kind == "target.resolved" and event["payload"].get("state") in _BINDING_STATES:
+        public["payload"].update(state=event["payload"]["state"], targets=_archive_ids(event["payload"].get("targets")))
+    if archives := _archive_ids(event.get("archive_ids")):
+        public["archive_ids"] = archives
     yield _frame({"type": "CUSTOM", "timestamp": timestamp, "name": PROJECT_EVENT, "value": public}, event["seq"])
 
 

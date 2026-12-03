@@ -11,7 +11,7 @@ import time
 
 from check_studio_catalog import call, spawn, stop
 from check_storyboard import fixture
-from studio_store import SCHEMA
+from studio_store import SCHEMA, SCHEMA_VERSION
 
 
 def completed(port, job_id):
@@ -94,7 +94,7 @@ def main():
             assert call(port, events_path, token=boot["token"])[1]["events"] == events
             assert call(port, f"/api/jobs/{job}")[1]["result"]["base_revision"] == "draft-v7"
             with closing(sqlite3.connect(database)) as db:
-                assert list(db.execute("SELECT version FROM studio_schema ORDER BY version")) == [(1,), (3,)]
+                assert list(db.execute("SELECT version FROM studio_schema ORDER BY version")) == [(1,), (SCHEMA_VERSION,)]
         finally:
             stop(server)
     print("Agent checks passed: evidence, proposal-only, event cursor, migration and restart replay; no cloud calls.")

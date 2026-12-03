@@ -28,14 +28,18 @@ class TimelineItem(BaseModel):
     title: str = Field(default="", max_length=160)
     start: Second | None = None
     end: Second | None = None
+    run_id: Identifier | None = None
+    candidate_id: Identifier | None = None
 
     @model_validator(mode="after")
     def validate_source(self):
         if self.shot_id is not None:
-            if self.id != self.shot_id or any(value is not None for value in (self.media_id, self.start, self.end)):
+            if self.id != self.shot_id or any(value is not None for value in (self.media_id, self.start, self.end, self.run_id, self.candidate_id)):
                 raise ValueError("关联镜头不能指定其他素材或范围")
         elif self.media_id is None or self.start is None or self.end is None or self.end - self.start < .099999:
             raise ValueError("视频轨道片段至少需要 0.1 秒的素材")
+        elif (self.run_id is None) != (self.candidate_id is None):
+            raise ValueError("候选引用需要同时提供检索和候选编号")
         return self
 
 

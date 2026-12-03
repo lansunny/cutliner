@@ -2,6 +2,7 @@
 
 import asyncio
 import copy
+import math
 import re
 import threading
 import time
@@ -9,7 +10,8 @@ from uuid import uuid4
 
 from openai import APIError
 
-from mini_agent.video.job_control import Cancellation, current_cancellation
+from mini_agent.video.job_control import Cancellation, JobDeadlineExceeded, current_cancellation
+from mini_agent.video.provider_resilience import DependencyFailure, ProviderCircuits, provider_circuits
 from mini_agent.video.studio_history import read_json, save_json
 
 
@@ -34,6 +36,7 @@ class StudioJobs:
         self.on_restore = on_restore
         self.store = store
         self.runtimes = {}
+        self.provider_circuits = ProviderCircuits()
 
     def _save(self, key):
         if self.store is None:
@@ -105,11 +108,14 @@ class StudioJobs:
                 record.update(changes)
                 self._save(key)
 
-    def submit(self, kind, operation, body, *, source_signature=None, scope=None, requires_cloud=False, retry_of=None):
+    def submit(self, kind, operation, body, *, source_signature=None, scope=None, requires_cloud=False, retry_of=None,
+               timeout_seconds=None):
+        if timeout_seconds is not None and (not math.isfinite(timeout_seconds) or timeout_seconds <= 0):
+            raise ValueError("任务时限必须是有限的正数")
         if not self.busy.acquire(blocking=False):
             raise ValueError("另一个任务正在运行或停止中，请等待完成后再开始")
         key = uuid4().hex
-        token = Cancellation()
+        token = Cancellation(time.monotonic() + timeout_seconds if timeout_seconds is not None else None)
         runtime = {"token": token, "loop": None, "task": None, "cancel_sent": False}
         try:
             with self.lock:
@@ -133,6 +139,7 @@ class StudioJobs:
 
         def worker():
             binding = current_cancellation.set(token)
+            circuit_binding = provider_circuits.set(self.provider_circuits)
             status, details = "failed", {}
             try:
                 with asyncio.Runner() as runner:
@@ -140,7 +147,18 @@ class StudioJobs:
 
                     async def execute():
                         token.check()
-                        return await operation(key)
+                        if token.deadline is None:
+                            return await operation(key)
+                        clock = asyncio.timeout(max(0, token.deadline - time.monotonic()))
+                        try:
+                            async with clock:
+                                output = await operation(key)
+                                token.check()
+                                return output
+                        except TimeoutError:
+                            if clock.expired():
+                                raise JobDeadlineExceeded("已达到整任务时限，已提交的修改仍保留") from None
+                            raise
 
                     task = loop.create_task(execute())
                     with self.lock:
@@ -153,12 +171,17 @@ class StudioJobs:
 
                     result = runner.run(wait_task())
                     status, details = "complete", {"result": result, "stage": result.get("message", "任务完成")}
+            except JobDeadlineExceeded as error:
+                status, details = "failed", {"stage": "任务超时", "error": str(error), "error_code": "job_deadline"}
+            except DependencyFailure as error:
+                status, details = "failed", {"stage": "任务未完成", "error": str(error), "error_code": error.code}
             except asyncio.CancelledError:
                 status, details = "cancelled", {"stage": "已停止", "error": None}
             except Exception as error:
                 status, details = "failed", {"stage": "任务未完成", "error": safe_error(error)}
             finally:
                 # Runner has drained executor threads and subprocess cleanup before unlock.
+                provider_circuits.reset(circuit_binding)
                 current_cancellation.reset(binding)
                 with self.lock:
                     try:
