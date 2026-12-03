@@ -1,0 +1,48 @@
+/* The shared font and action states are served from /design/cutliner-ui.css.
+   These rules adapt them to the existing workbench's compact panel geometry. */
+.studio {
+  --font: var(--cl-ui-font, system-ui, 'Microsoft YaHei', sans-serif);
+  --mono: var(--cl-fixed-font, 'Cascadia Mono', Consolas, monospace);
+  font-family: var(--font);
+}
+.studio .wordmark { font-family: 'Arial Rounded MT Bold', 'Trebuchet MS', Bahnschrift, 'Microsoft YaHei', sans-serif; }
+.studio .dock-heading h2, .studio .dock-disclosure {
+  font: 600 16px/1.45 var(--font); letter-spacing: normal;
+}
+.studio .workspace-title, .studio .task-status, .studio .chat-scope {
+  font: 400 12px/1.45 var(--font); letter-spacing: normal;
+}
+.studio .chat-scope .chat-media, .studio .workspace-title { min-width: 0; }
+.studio .storyboard-chat :is(textarea,.chat-user p,.chat-agent p) {
+  font: 400 14px/1.55 var(--font); letter-spacing: normal;
+}
+.studio .storyboard-chat :is(.chat-user small,.chat-agent small,.chat-turn-meta,.storyboard-footer > span) {
+  font: 400 12px/1.45 var(--font);
+}
+.studio :is(.viewer-zone .transport,.topbar,.timeline-actions,.candidate-tools,.dialog-head) { --cl-control-h: 32px; }
+.studio .viewer-zone .viewer-mode .cl-control { min-height: 32px; height: auto; }
+.studio .viewer-zone .transport .play-button.cl-control { background: var(--cl-control-fill); color: var(--cl-control-ink); }
+.studio .viewer-zone .transport .play-button.cl-control:hover:not(:disabled,[aria-pressed=true]) { background: var(--cl-control-hover); }
+.studio .viewer-zone .transport .play-button.cl-control[aria-pressed=true] { background: var(--cl-selected); color: var(--cl-accent); }
+.studio .viewer-zone .transport .cl-control { width: var(--cl-control-h); height: var(--cl-control-h); }
+.studio .viewer-zone .transport :is(.transport-time,.transport-time small) { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.studio .viewer-zone .viewer-file { font-variant-numeric: tabular-nums; }
+.studio .timeline-actions { flex-wrap: wrap; gap: 3px; max-width: 100%; }
+.studio .cl-tool-group { display: inline-flex; align-items: center; gap: 2px; }
+.studio .cl-tool-group + .cl-tool-group { border-inline-start: 1px solid var(--cl-line); padding-inline-start: 3px; }
+.studio .project-trigger.cl-control { width: auto; }
+.studio :is(.workbench-dialog,.project-dialog) { color: var(--cl-ink); background: #f7fcff; font: 400 14px/1.5 var(--font); }
+.studio :is(.workbench-dialog,.project-dialog) .dialog-head h2 { font: 600 16px/1.45 var(--font); }
+.studio :is(.workbench-dialog,.project-dialog) :is(input:not([type=file]),textarea,select) { font-family: var(--font); }
+.studio .workbench-dialog form > .cl-primary { width: 100%; }
+.studio .storyboard-chat .chat-scope .cl-control { min-height: 28px; min-width: 0; }
+@media (max-width: 520px) {
+  .studio .video-timeline-heading .timeline-actions { flex: 1 1 100%; margin-inline-start: 0; }
+  .studio .project-dialog .project-buttons { flex-wrap: wrap; }
+}
+@media (pointer: coarse) {
+  .studio :is(.viewer-zone .transport,.topbar,.timeline-actions,.candidate-tools,.dialog-head,.storyboard-footer) { --cl-control-h: 44px; }
+  .studio .viewer-zone .transport { flex-wrap: wrap; }
+  .studio .viewer-zone .transport-progress { flex: 1 1 48px; }
+  .studio .viewer-zone .viewer-mode .cl-control { min-height: 40px; }
+}

@@ -1,11 +1,11 @@
-import { ArrowDownToLine, Check, Crosshair, MessageSquare, Send, Square, Workflow } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Archive, ArrowDownToLine, Check, Crosshair, LoaderCircle, MessageSquare, Send, Square, Workflow } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent, ReactNode } from 'react';
 import { formatTimecode as clock } from './editor-state';
 import { MAX_ASSEMBLY_SECONDS } from './storyboard-state';
 import type { BoardPositions, DropTarget, StoryboardDraft } from './storyboard-state';
 import type { StoryboardShot } from './studio-types';
-import type { ProjectEvent } from './edit-project';
+import type { EditBinding, EditExecution, ProjectEvent } from './edit-project';
 import type { EditTransport } from './ag-ui-stream';
 import StoryboardCanvas from './StoryboardCanvas';
 import './storyboard.css';
@@ -68,12 +68,17 @@ type StoryboardPanelProps = {
   mediaName?: string;
   sequenceDuration: number;
   selected?: StoryboardShot;
+  selectedClips: { id: string; title: string; shot_id?: string | null }[];
   turns: ChatTurn[];
   events: ProjectEvent[];
   disabled: boolean;
   onExport: () => void;
   onPreview: () => void;
-  onInstruction: (instruction: string, shot?: StoryboardShot) => Promise<boolean>;
+  onInstruction: (instruction: string, target: InstructionTarget) => Promise<boolean>;
+  onOpenArchives?: (ids: string[]) => void;
+  onLoadEarlier?: () => Promise<void>;
+  onNewProject?: (goal: string, original: string) => Promise<void>;
+  seed?: { value: string };
   collaboration?: {
     running: boolean; status: string; message: string; runId?: string; issue?: string; saving: boolean;
     transport?: EditTransport;
@@ -81,7 +86,11 @@ type StoryboardPanelProps = {
   };
 };
 
-export type ChatTurn = { id: string; instruction: string; scope: string; runId?: string; reply?: string };
+export type InstructionTarget = { shot?: StoryboardShot; clipIds: string[] };
+export type ChatTurn = { id: string; instruction: string; scope: string; runId?: string; reply?: string;
+  modelReply?: string | null; receipt?: string | null;
+  status?: string; binding?: EditBinding; execution?: EditExecution;
+  suggestion?: { goal: string }; attachments?: { label: string; url: string; filename: string }[] };
 
 const chatResults = new Set(['tools.finished', 'run.failed', 'run.cancelled', 'run.paused', 'run.interrupted']);
 
@@ -104,11 +113,12 @@ export function StoryboardBoard({ draft, mediaId, selected, disabled, onSelect, 
   </section>;
 }
 export default function StoryboardPanel({
-  draft, mediaId, mediaName, sequenceDuration, selected, turns, events, disabled, onExport, onPreview, onInstruction, collaboration,
+  draft, mediaId, mediaName, sequenceDuration, selected, selectedClips, turns, events, disabled, onExport, onPreview, onInstruction, collaboration,
+  onLoadEarlier, onNewProject, onOpenArchives, seed,
 }: StoryboardPanelProps) {
-  const [instruction, setInstruction] = useState('');
+  const [instruction, setInstruction] = useState(seed?.value || '');
   const [submitting, setSubmitting] = useState(false);
-  const [focusOnShot, setFocusOnShot] = useState(true);
+  const [useSelection, setUseSelection] = useState(true);
   const transcript = useRef<HTMLDivElement>(null);
   const editable = Boolean(mediaId) && !disabled;
   const missing = draft.shots.some(shot => shot.required && !shot.pick);
@@ -117,13 +127,38 @@ export default function StoryboardPanel({
   const canExport = canSend && duration > 0 && !missing && duration <= (draft.max_seconds ?? MAX_ASSEMBLY_SECONDS) + 1e-6
     && !collaboration?.issue;
   const output = draft.output?.revision === draft.revision ? draft.output.media : null;
-  const focused = focusOnShot ? selected : undefined;
-  const context = focused ? `${draft.shots.findIndex(shot => shot.id === focused.id) + 1}. ${focused.title}` : '整条序列';
-  const replies = editChatReplies(events);
+  const hasSelection = selectedClips.length > 0 || Boolean(selected);
+  const scoped = useSelection && hasSelection;
+  const clipIds = scoped ? selectedClips.map(clip => clip.id) : [];
+  const linkedShotId = clipIds.length === 1 ? selectedClips[0].shot_id : undefined;
+  const focused = !scoped ? undefined : clipIds.length
+    ? draft.shots.find(shot => shot.id === linkedShotId) : selected;
+  const context = clipIds.length > 1 ? `已选 ${clipIds.length} 个片段`
+    : clipIds.length === 1 ? selectedClips[0].title || '所选片段' : focused?.title || '整条序列';
+  const selectionNames = selectedClips.map(clip => clip.title).filter(Boolean).join('、');
+  const replies = useMemo(() => editChatReplies(events), [events]);
+  const byRun = useMemo(() => {
+    const details = new Map<string, { binding?: EditBinding; conflict?: boolean; archives?: string[] }>();
+    for (const event of events) {
+      if (!event.run_id) continue;
+      const facts = details.get(event.run_id) ?? {};
+      if (event.type === 'target.resolved' && event.payload?.state && Array.isArray(event.payload.targets)) {
+        facts.binding = { state: event.payload.state, targets: event.payload.targets, revision: event.revision };
+      } else if (event.type === 'proposal.conflict') facts.conflict = true;
+      else if (event.type === 'tools.applied' && event.archive_ids?.length) {
+        facts.archives = [...new Set([...(facts.archives ?? []), ...event.archive_ids])];
+      }
+      details.set(event.run_id, facts);
+    }
+    return details;
+  }, [events]);
   const liveMessage = submitting ? '正在提交…' : collaboration?.saving ? '正在保存…' : collaboration?.message;
   const activeTurn = turns.at(-1)?.runId;
   const activeReply = activeTurn ? replies.get(activeTurn) : undefined;
-  const endedInChat = Boolean(activeTurn && activeTurn === collaboration?.runId && !collaboration?.running && replies.has(activeTurn));
+  const endedInChat = Boolean(activeTurn && activeTurn === collaboration?.runId && !collaboration?.running &&
+    (replies.has(activeTurn) || turns.at(-1)?.reply));
+
+  useEffect(() => { if (seed) setInstruction(seed.value); }, [seed]);
 
   useEffect(() => {
     const log = transcript.current;
@@ -131,11 +166,11 @@ export default function StoryboardPanel({
   }, [turns.length, turns.at(-1)?.id, activeReply]);
 
   async function send() {
-    const text = instruction.trim();
-    if (!canSend || !text) return;
+    const text = instruction;
+    if (!canSend || !text.trim()) return;
     setSubmitting(true);
     try {
-      if (await onInstruction(text, focused)) setInstruction('');
+      if (await onInstruction(text, { shot: focused, clipIds })) setInstruction('');
     } finally { setSubmitting(false); }
   }
 
@@ -148,22 +183,52 @@ export default function StoryboardPanel({
     </header>
     <div className="chat-scope">
       <span className="chat-media" title={mediaName}>{mediaName || '未选择素材'}</span>
-      {selected && <button type="button" title={focused ? '切换为整条序列' : '切换为当前镜头'} aria-label="限定当前镜头"
-        aria-pressed={Boolean(focused)} onClick={() => setFocusOnShot(value => !value)}><Crosshair size={12}/><span title={context}>{context}</span></button>}
+      {hasSelection && <button type="button" className="cl-control" title={scoped ? '切换为整条序列' : '切换为当前选择'} aria-label="限定当前选择"
+        aria-pressed={scoped} onClick={() => setUseSelection(value => !value)}><Crosshair size={12}/><span title={scoped && selectionNames ? selectionNames : context}>{context}</span></button>}
+      {!hasSelection && <span className="chat-scope-empty">整条序列</span>}
     </div>
-    <div className="chat-transcript" ref={transcript} role="log" aria-label="当前素材对话" tabIndex={0}>
+    <div className="chat-transcript" ref={transcript} role="log" aria-label="当前项目对话" tabIndex={0}>
+      {onLoadEarlier && <button type="button" className="storyboard-button lg" onClick={() => void onLoadEarlier()}>更早的对话</button>}
       {turns.map(turn => {
-        const reply = turn.reply ?? (turn.runId ? replies.get(turn.runId) : undefined);
+        const facts = turn.runId ? byRun.get(turn.runId) : undefined;
+        const binding = turn.binding?.state && turn.binding.state !== 'unresolved' ? turn.binding : facts?.binding ?? turn.binding;
+        const receipt = (turn.receipt === undefined ? turn.reply : turn.receipt)
+          ?? (turn.execution !== 'answer' && turn.runId ? replies.get(turn.runId) : undefined);
+        const archives = binding?.targets.length ? binding.targets : facts?.archives ?? [];
+        const waiting = turn.status === 'running' && (!receipt && !turn.execution);
+        const status = facts?.conflict ? '版本冲突' : turn.status === 'cancelled' ? '已停止'
+          : turn.status === 'paused' ? '已暂停' : turn.status === 'interrupted' ? '已中断'
+          : turn.status === 'failed' || turn.status === 'rejected' ? '未完成'
+          : turn.execution === 'committed' ? '已提交'
+          : binding?.state === 'ambiguous' ? '待确认对象' : turn.execution === 'pending' ? '待确认'
+          : waiting ? '处理中' : null;
+        const hasWarning = Boolean(status && status !== '已提交' && status !== '处理中');
+        const showReceipt = Boolean(receipt && receipt !== turn.modelReply);
         return <div className="chat-turn" key={turn.id}>
           <div className="chat-user"><small>{turn.scope}</small><p>{turn.instruction}</p></div>
-          {reply && <div className="chat-agent"><small>Agent</small><p>{reply}</p></div>}
+          {(status || (archives.length > 0 && onOpenArchives)) && <div className="chat-turn-meta">
+            {status && <span className={hasWarning ? 'chat-state warning' : turn.execution === 'committed' ? 'chat-state committed' : 'chat-state'}>{status}</span>}
+            {archives.length > 0 && onOpenArchives && <button type="button" className="chat-archive-link lg"
+              onClick={() => onOpenArchives(archives)}><Archive size={12}/>{archives.length > 1 ? `片段档案 · ${archives.length}` : '片段档案'}</button>}
+          </div>}
+          {showReceipt && <div className="chat-agent"><small>执行回执</small><p>{receipt}</p></div>}
+          {turn.modelReply && (showReceipt
+            ? <details className="chat-agent"><summary>查看模型原答复</summary><p>{turn.modelReply}</p></details>
+            : <div className="chat-agent"><small>Agent</small><p>{turn.modelReply}</p></div>)}
+          {turn.attachments?.map(item => <a key={item.url} className="storyboard-button lg" href={item.url} download={item.filename}>{item.label}</a>)}
+          {turn.suggestion && onNewProject && turn.id === turns.at(-1)?.id && <div className="project-buttons">
+            <button type="button" className="storyboard-button lg" disabled={!canSend}
+              onClick={() => void onNewProject(turn.suggestion!.goal, turn.instruction)}>新建项目</button>
+            <button type="button" className="storyboard-button lg" disabled={!canSend}
+              onClick={() => setInstruction(`继续当前项目：${turn.suggestion!.goal}`)}>继续当前项目</button>
+          </div>}
         </div>;
       })}
       {liveMessage && !endedInChat && <div className="chat-agent chat-live"><small>Agent</small><p>{liveMessage}</p></div>}
     </div>
     <form className="storyboard-composer" onSubmit={e => { e.preventDefault(); void send(); }}>
       <GlassField><textarea id="edit-instruction" aria-label="剪辑指令" value={instruction} onChange={event => setInstruction(event.target.value)}
-        rows={2} maxLength={2000} placeholder={focused ? '描述要如何修改当前镜头…' : '描述你想要的剪辑…'} disabled={!editable}
+        rows={2} maxLength={2000} placeholder={scoped ? '描述要如何修改当前选择…' : '描述你想要的剪辑…'} disabled={!editable}
         onKeyDown={event => {
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
             event.preventDefault();
@@ -172,10 +237,11 @@ export default function StoryboardPanel({
         }}/></GlassField>
       <div className="storyboard-footer">
         <span title={collaboration?.issue}>{collaboration?.issue || (duration > 0 ? clock(duration, true) : '')}</span>
-        {output ? <><button type="button" className="storyboard-button lg" onClick={onPreview}>播放成片</button>
-          <a className="storyboard-button lg" href={output.url} download={output.filename}><ArrowDownToLine size={14}/>下载</a></>
-          : duration > 0 && <button type="button" className="storyboard-button lg" disabled={!canExport} onClick={onExport}>确认导出</button>}
-        <button type="submit" className="storyboard-button primary-board lg" disabled={!canSend || !instruction.trim()}><Send size={14}/>发送</button>
+        {output ? <><button type="button" className="storyboard-button cl-control" onClick={onPreview}>播放成片</button>
+          <a className="storyboard-button cl-control cl-secondary" href={output.url} download={output.filename}><ArrowDownToLine size={14}/>下载</a></>
+          : duration > 0 && <button type="button" className="storyboard-button cl-control cl-secondary" disabled={!canExport} onClick={onExport}>确认导出</button>}
+        <button type="submit" className="storyboard-button cl-control cl-primary" aria-busy={submitting || collaboration?.running || undefined}
+          disabled={!canSend || !instruction.trim()}>{submitting || collaboration?.running ? <LoaderCircle size={14} className="spin"/> : <Send size={14}/>}发送</button>
       </div>
     </form>
   </section>;

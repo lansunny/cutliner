@@ -6,12 +6,14 @@ export const MIN_CLIP = .1;
 export const frameTime = (time: number) => Math.round(time * 25) / 25;
 
 type Placement = { id: string; track: number; at: number };
-export type SourceClip = Placement & { media_id: string; title: string; start: number; end: number };
+export type SourceClip = Placement & { media_id: string; title: string; start: number; end: number;
+  run_id?: string | null; candidate_id?: string | null };
 type LinkedClip = Placement & { shot_id: string };
 export type TimelineItem = LinkedClip | SourceClip;
 export type EditTimeline = { tracks: number; clips: TimelineItem[] };
 export type VisibleClip = SourceClip & { shot_id?: string; locked?: boolean };
 export type ShotTimelineEdit = { id: string; range?: [number, number] };
+export type TimelineSplit = { parent: string; child: string };
 
 export const endAt = (clip: VisibleClip) => clip.at + clip.end - clip.start;
 export const sequenceDuration = (clips: VisibleClip[]) => Math.max(0, ...clips.map(endAt));
@@ -51,8 +53,8 @@ export function timelineClips(sequence: EditTimeline | null | undefined, shots: 
 }
 
 export function freezeTimeline(tracks: number, clips: VisibleClip[]): EditTimeline {
-  return { tracks, clips: clips.map(({ id, track, at, shot_id, start, end, media_id, title }) => shot_id
-    ? { id, track, at, shot_id } : { id, track, at, start, end, media_id, title }) };
+  return { tracks, clips: clips.map(({ id, track, at, shot_id, start, end, media_id, title, run_id, candidate_id }) => shot_id
+    ? { id, track, at, shot_id } : { id, track, at, start, end, media_id, title, run_id, candidate_id }) };
 }
 
 export function clipAt(clips: VisibleClip[], time: number) {

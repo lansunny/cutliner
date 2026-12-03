@@ -1,21 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Media } from './studio-types';
+import { mediaFailure } from './studio-response';
 
-export default function SequenceMonitor({ media, sourceTime, playing, muted, fit, onToggle, onReady, onSourceTime, onSourceEnded }: {
+export default function SequenceMonitor({ media, sourceTime, playing, muted, fit, onToggle, onReady, onSourceTime, onSourceEnded, onUnavailable }: {
   media?: Media; sourceTime: number; playing: boolean; muted: boolean; fit: boolean; onToggle: () => void;
   onReady: (ready: boolean) => void;
   onSourceTime?: (seconds: number) => void;
   onSourceEnded?: () => void;
+  onUnavailable?: (reason: string) => void;
 }) {
   const player = useRef<HTMLVideoElement>(null);
   const [convert, setConvert] = useState(() => /\.(mkv|avi)$/i.test(media?.filename ?? ''));
-  const [unsupported, setUnsupported] = useState(false);
+  const [unsupported, setUnsupported] = useState('');
   const [still, setStill] = useState(sourceTime);
   const fitStyle = { objectFit: fit ? 'contain' as const : 'cover' as const };
   const at = Math.max(0, Math.min(sourceTime, (media?.duration ?? 0) - .03));
   const offset = convert ? Math.floor(at / 12) * 12 : 0;
   const src = !media ? undefined : convert ? `/api/preview/${media.id}?start=${offset}&end=${Math.min(media.duration, offset + 12)}` : media.url;
   const localTime = at - offset;
+  const visible = Boolean(onUnavailable);
+  const failure = useRef(onUnavailable);
+  failure.current = onUnavailable;
+
+  useEffect(() => {
+    if (visible && unsupported) failure.current?.(unsupported);
+  }, [visible, unsupported, playing]);
 
   const seek = (video: HTMLVideoElement) => {
     video.currentTime = Math.min(localTime, Math.max(0, video.duration - .03));
@@ -52,8 +61,8 @@ export default function SequenceMonitor({ media, sourceTime, playing, muted, fit
     const boundary = offset + 12;
     if (convert && media.duration - boundary > .04) onSourceTime?.(boundary + .005);
     else onSourceEnded?.();
-  }} onError={() => {
+  }} onError={event => {
       if (!convert) { onReady(false); setConvert(true); }
-      else { setStill(sourceTime); setUnsupported(true); onReady(true); onSourceEnded?.(); }
+      else { setStill(sourceTime); setUnsupported(mediaFailure(event.currentTarget)); onReady(false); }
     }} onClick={onToggle}/>;
 }

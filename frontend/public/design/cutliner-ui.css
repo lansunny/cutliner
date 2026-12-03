@@ -1,0 +1,74 @@
+@import url('/fonts/noto-sans-sc/fonts.css');
+
+:root {
+  --cl-ui-font: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
+  --cl-fixed-font: 'Cascadia Mono', Consolas, 'SFMono-Regular', monospace;
+  --cl-ink: #152e3e;
+  --cl-muted: #405c6b;
+  --cl-accent: #235c9d;
+  --cl-accent-hover: #194e8c;
+  --cl-accent-active: #14437a;
+  --cl-label-on-accent: #fff;
+  --cl-line: #42687e43;
+  --cl-surface: #f7fcffbf;
+  --cl-inset: #edf5f9;
+  --cl-selected: #deedff;
+  --cl-danger: #a2293a;
+  --cl-danger-surface: #f9e4e8;
+  --cl-control-h: 34px;
+  --cl-control-radius: 7px;
+  --cl-icon-size: 16px;
+  --cl-control-gap: 7px;
+}
+
+.cl-control {
+  --cl-control-fill: transparent;
+  --cl-control-ink: var(--cl-ink);
+  --cl-control-line: transparent;
+  --cl-control-hover: var(--cl-inset);
+  --cl-control-active: var(--cl-selected);
+}
+.cl-control.cl-secondary { --cl-control-fill: var(--cl-surface); --cl-control-line: var(--cl-line); }
+.cl-control.cl-primary {
+  --cl-control-fill: var(--cl-accent);
+  --cl-control-ink: var(--cl-label-on-accent);
+  --cl-control-hover: var(--cl-accent-hover);
+  --cl-control-active: var(--cl-accent-active);
+}
+.cl-control.cl-danger {
+  --cl-control-ink: var(--cl-danger);
+  --cl-control-hover: var(--cl-danger-surface);
+  --cl-control-active: var(--cl-danger-surface);
+}
+
+/* Opt-in only: no global button reset, and no timeline hit-box/drag handle changes. */
+body :is(.studio,.cutliner-shell,.cutliner-dialog) .cl-control:is(button,a) {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--cl-control-gap);
+  min-height: var(--cl-control-h); padding: 0 10px; box-sizing: border-box;
+  border: 1px solid var(--cl-control-line); border-radius: var(--cl-control-radius);
+  background: var(--cl-control-fill); color: var(--cl-control-ink);
+  font: 500 14px/1.45 var(--cl-ui-font); letter-spacing: normal;
+  box-shadow: none; text-decoration: none; cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+body :is(.studio,.cutliner-shell,.cutliner-dialog) .cl-control.cl-icon {
+  width: var(--cl-control-h); min-width: var(--cl-control-h); height: var(--cl-control-h); padding: 0;
+}
+.cl-control > svg:not(.lg-layer) { width: var(--cl-icon-size); height: var(--cl-icon-size); flex: 0 0 var(--cl-icon-size); stroke-width: 1.65; }
+body :is(.studio,.cutliner-shell,.cutliner-dialog) .cl-control:is(button,a):hover:not(:disabled,[aria-disabled=true]) {
+  background: var(--cl-control-hover);
+}
+body :is(.studio,.cutliner-shell,.cutliner-dialog) .cl-control:is(button,a):active:not(:disabled,[aria-disabled=true]) {
+  background: var(--cl-control-active); transform: none;
+}
+body :is(.studio,.cutliner-shell,.cutliner-dialog) .cl-control:is(button,a):is([aria-pressed=true],[aria-current=true]):not(:disabled) {
+  background: var(--cl-selected); border-color: var(--cl-line); color: var(--cl-accent);
+}
+body :is(.studio,.cutliner-shell,.cutliner-dialog) .cl-control:is(button,a):focus-visible {
+  outline: 2px solid var(--cl-accent); outline-offset: 2px;
+}
+body :is(.studio,.cutliner-shell,.cutliner-dialog) .cl-control:is(button,a):is(:disabled,[aria-disabled=true]) {
+  background: transparent; border-color: transparent; color: var(--cl-muted); opacity: .52; cursor: not-allowed;
+}
+body :is(.studio,.cutliner-shell,.cutliner-dialog) .cl-control[aria-busy=true] { cursor: progress; }
+@media (prefers-reduced-motion: reduce) { .cl-control { transition: none!important; } }

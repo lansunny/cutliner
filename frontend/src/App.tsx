@@ -1,22 +1,31 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { flowPalettes } from './flowPalettes';
-import { ArrowDownToLine, ArrowRight, ArrowUpRight, Captions, Check, ChevronDown, CircleHelp, Clapperboard, Ellipsis, Expand, Film, History, LoaderCircle, MessageSquare, Pause, Pencil, Play, Plus, RotateCcw, ScanLine, Search, Settings2, ShieldCheck, SkipBack, SkipForward, SlidersHorizontal, Square, Star, Trash2, Volume2, VolumeX, WifiOff, Workflow, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, ArrowRight, ArrowUpRight, Captions, Check, ChevronDown, CircleHelp, Clapperboard, Ellipsis, Expand, Film, History, LibraryBig, LoaderCircle, MessageSquare, PanelLeftClose, PanelLeftOpen, Pause, Pencil, Play, Plus, RotateCcw, ScanLine, Search, Settings2, ShieldCheck, SkipBack, SkipForward, SlidersHorizontal, Square, Star, Trash2, Users, Volume2, VolumeX, WifiOff, Workflow, X } from 'lucide-react';
 import AgentConsole from './AgentConsole';
-import AssetMenu from './AssetMenu';
+import ContextMenu, { menuAnchor, opensMenu } from './AssetMenu';
+import PeoplePanel from './PeoplePanel';
+import type { MenuAnchor } from './AssetMenu';
 import ArtifactVersions from './ArtifactVersions';
-import StoryboardPanel, { editChatReplies, GlassField, StoryboardActivity, StoryboardBoard } from './Storyboard';
+import StoryboardPanel, { GlassField, StoryboardActivity, StoryboardBoard } from './Storyboard';
+import ProjectMenu from './ProjectMenu';
 import CutRuler from './CutRuler';
 import VideoTimeline from './VideoTimeline';
 import SequenceMonitor from './SequenceMonitor';
-import { sameShotEvidence, useEditProjects } from './edit-project';
-import type { BoardDrop, ChatTurn } from './Storyboard';
+import { sameShotEvidence, useEditProjects, useProjectConversation } from './edit-project';
+import type { EditProject } from './edit-project';
+import type { BoardDrop, ChatTurn, InstructionTarget } from './Storyboard';
 import { blankShot, connectShots, MAX_ASSEMBLY_SECONDS, MAX_SHOTS, readStoryboardDrop, reorderShots, startStoryboardDrag, useStoryboards } from './storyboard-state';
 import type { BoardPositions, DropTarget, StoryboardDrag } from './storyboard-state';
 import type { Artifact, Bootstrap, Candidate, Delivery, Job, Media, Run, StoryboardShot } from './studio-types';
 import { formatTimecode as timecode, restoreRange } from './editor-state';
 import { clipAt, endAt, freezeTimeline, MAX_VIDEO_CLIPS, MIN_CLIP, nextTrack, previewPlaylist, sequenceDuration, timelineClips } from './video-timeline-state';
-import type { EditTimeline, ShotTimelineEdit, SourceClip, VisibleClip } from './video-timeline-state';
+import type { EditTimeline, ShotTimelineEdit, SourceClip, TimelineSplit, VisibleClip } from './video-timeline-state';
+import { connectionFailure, mediaFailure, readStudioJson } from './studio-response';
+import { useWorkbenchDocks } from './use-workbench-docks';
+import ProjectHome from './ProjectHome';
+import { readStudioLocation, rememberProject, studioLocationKey, writeStudioLocation } from './studio-location';
+import type { StudioLocation } from './studio-location';
 declare global { interface Window { LiquidGlass?: { refresh: () => void; rebuild: () => void } } }
 
 const routeNames: Record<string, string> = { visual: '视觉', audio_visual: '声画', hybrid: '联合', dialogue: '对白' };
@@ -33,13 +42,39 @@ function historyLabel(run: Run) {
   if (run.review_status === 'no_match') return '当前范围未通过';
   return run.delivery?.reviewed ? 'Agent 已交付' : `${routeNames[run.route]} · ${run.candidates.length} 个候选`;
 }
-const FlowBackground = lazy(() => import('./FlowBackground'));
 const LIBRARY_PAGE_SIZE = 40;
-const libraryTabs = [['media', '素材库'], ['history', '检索历史'], ['archive', '已移除']] as const;
+const libraryTabs = [['media', '素材库', LibraryBig], ['people', '人物', Users], ['history', '检索历史', History], ['archive', '已移除', Archive]] as const;
 type LibraryTab = typeof libraryTabs[number][0];
-const IconButton = ({ label, children, className = '', ...props }: { label: string; children: ReactNode; className?: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" className={`icon-button lg ${className}`} aria-label={label} title={label} {...props}>{children}</button>;
+const IconButton = ({ label, children, className = '', quiet = false, ...props }: { label: string; children: ReactNode; className?: string; quiet?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" className={`icon-button ${quiet ? 'cl-control cl-icon' : 'lg'} ${className}`} aria-label={label} title={label} {...props}>{children}</button>;
 
 export default function App() {
+  const [route, setRoute] = useState(readStudioLocation);
+  const routeRef = useRef(route);
+  const [resolvedRoute, setResolvedRoute] = useState('');
+  const [routeError, setRouteError] = useState('');
+  const [routeAttempt, setRouteAttempt] = useState(0);
+  const [visitedEditor, setVisitedEditor] = useState(route.view === 'editor' && !route.mediaId && !route.projectId);
+  const [animateHello, setAnimateHello] = useState(route.view === 'home');
+  const lastEditor = useRef<StudioLocation>({ view: 'editor' });
+  const routeKey = studioLocationKey(route);
+  const editorVisible = route.view === 'editor' && (!route.mediaId && !route.projectId || resolvedRoute === routeKey);
+  const navigate = useCallback((target: StudioLocation, replace = false, resolved = false) => {
+    if (target.view === 'editor') setAnimateHello(false);
+    setRouteError(''); routeRef.current = target;
+    setResolvedRoute(resolved ? studioLocationKey(target) : '');
+    if (target.view === 'editor' && (resolved || !target.mediaId && !target.projectId)) setVisitedEditor(true);
+    writeStudioLocation(target, replace);
+    setRoute(target);
+  }, []);
+  useEffect(() => {
+    const pop = () => {
+      const next = readStudioLocation(); routeRef.current = next;
+      setAnimateHello(false); setRouteError(''); setResolvedRoute(''); setRoute(next);
+      if (next.view === 'editor' && !next.mediaId && !next.projectId) setVisitedEditor(true);
+    };
+    window.addEventListener('popstate', pop);
+    return () => window.removeEventListener('popstate', pop);
+  }, []);
   const [data, setData] = useState<Bootstrap | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -56,17 +91,22 @@ export default function App() {
   const [stopping, setStopping] = useState(false);
   const [retryConsent, setRetryConsent] = useState(false);
   const [libraryTab, setLibraryTab] = useState<LibraryTab>('media');
+  const docks = useWorkbenchDocks();
+  const libraryRail = !docks.compact && docks.collapsed;
   const [candidatesOpen, setCandidatesOpen] = useState(true);
   const [storyboardShotId, setStoryboardShotId] = useState('');
   const [storyboardCandidatePreview, setStoryboardCandidatePreview] = useState<{ scope: string; candidateId: string; range: [number, number] } | null>(null);
   const [candidateBatchChoice, setCandidateBatchChoice] = useState<{ scope: string; id: string }>();
   const [unavailableBatch, setUnavailableBatch] = useState('');
   const [chatByMedia, setChatByMedia] = useState<Record<string, ChatTurn[]>>({});
+  const [composerSeed, setComposerSeed] = useState<{ project: string; value: string }>();
+  const [archiveJump, setArchiveJump] = useState<{ project: string; ids: string[] }>();
   const [recordsOpen, setRecordsOpen] = useState(false);
   const [libraryQuery, setLibraryQuery] = useState('');
   const [libraryPage, setLibraryPage] = useState(0);
   const [savingFavorite, setSavingFavorite] = useState<string | null>(null);
   const [assetMenu, setAssetMenu] = useState<{ id: string; x: number; y: number; anchor: HTMLElement }>();
+  const [candidateMenu, setCandidateMenu] = useState<(MenuAnchor & { id: string; batch: string })>();
   const [renaming, setRenaming] = useState<{ item: Media; value: string }>();
   const [importPath, setImportPath] = useState('');
   const [importing, setImporting] = useState(false);
@@ -78,10 +118,11 @@ export default function App() {
   const [unsupportedMedia, setUnsupportedMedia] = useState('');
   const [still, setStill] = useState<{ id: string; at: number }>();
   const [previewRange, setPreviewRange] = useState<{ url: string; start: number; end: number; scope?: string } | null>(null);
+  const [previewError, setPreviewError] = useState('');
+  const [previewAttempt, setPreviewAttempt] = useState(0);
   const [onlyReviewed, setOnlyReviewed] = useState(false);
   const [fit, setFit] = useState(true);
   const [glass, setGlass] = useState(true);
-  const [backgroundPaused, setBackgroundPaused] = useState(false);
   const [palette, setPalette] = useState(0);
   const [loadedDuration, setLoadedDuration] = useState<{ id: string; seconds: number }>();
   const [showSource, setShowSource] = useState(false);
@@ -126,20 +167,60 @@ export default function App() {
   const collaborative = data?.features?.collaborative_edit === true;
   const editor = useEditProjects(data?.token, activeId, collaborative, data?.features?.ag_ui === true, setError);
   const project = collaborative ? editor.project : undefined;
+  useEffect(() => {
+    if (route.view !== 'editor' || !data || editorVisible) return;
+    let current = true;
+    const open = async () => {
+      try {
+        if (route.projectId && !/^[a-f0-9]{32}$/i.test(route.projectId)) throw new Error('剪辑项目链接无效');
+        let id = route.mediaId;
+        if (route.projectId) {
+          if (!collaborative) throw new Error('当前环境未启用项目管理');
+          const target = await editor.switchTo(id || '', route.projectId, value => {
+            if (!current) return false;
+            if (!allMedia.some(item => item.id === value.media_id)) throw new Error('项目的原片暂不可用');
+            return true;
+          });
+          id = target.media_id;
+        }
+        if (!current) return;
+        const source = allMedia.find(item => item.id === id);
+        if (!source) throw new Error('找不到该项目的原片');
+        if (source.id !== activeId) chooseMedia(source, true, true);
+        setRouteError(''); setResolvedRoute(routeKey); setVisitedEditor(true);
+      } catch (error) {
+        if (current) setRouteError(error instanceof Error ? error.message : '无法打开项目');
+      }
+    };
+    void open();
+    return () => { current = false; };
+    // A route attempt is scoped to its URL and the current server instance.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey, data?.instance_id, data?.token, routeAttempt]);
+  useEffect(() => {
+    if (!editorVisible || !activeId) return;
+    if (collaborative && (!project || project.media_id !== activeId)) return;
+    const target = { view: 'editor' as const, mediaId: activeId, projectId: project?.id };
+    lastEditor.current = target;
+    if (project) rememberProject(project.id, activeId);
+    if (studioLocationKey(routeRef.current) !== studioLocationKey(target)) navigate(target, true, true);
+  }, [editorVisible, activeId, collaborative, project?.id, navigate]);
+  const conversation = useProjectConversation(data?.token, project, setError);
+  const workspaceId = project?.id || activeId;
   const projectRunning = ['running', 'pausing', 'cancelling', 'rendering'].includes(project?.run?.status || '');
   const filter = libraryQuery.trim().toLocaleLowerCase();
   const libraryMedia = useMemo(() => (libraryTab === 'archive' ? data?.hidden_media ?? [] : data?.media ?? []).filter(item =>
     `${item.name} ${item.filename}`.toLocaleLowerCase().includes(filter)), [data?.media, data?.hidden_media, filter, libraryTab]);
   const visibleLibraryTabs = libraryTabs.filter(([key]) => key !== 'archive' || libraryTab === 'archive' || data?.hidden_media?.length);
-  const libraryRuns = useMemo(() => (data?.runs ?? []).filter(run =>
-    `${run.request} ${run.task.query ?? ''}`.toLocaleLowerCase().includes(filter)), [data?.runs, filter]);
+  const libraryRuns = useMemo(() => (data?.runs ?? []).filter(run => (!run.project_id || run.project_id === project?.id) &&
+    `${run.request} ${run.task.query ?? ''}`.toLocaleLowerCase().includes(filter)), [data?.runs, filter, project?.id]);
   const libraryCount = libraryTab === 'history' ? libraryRuns.length : libraryMedia.length;
   const libraryPages = Math.max(1, Math.ceil(libraryCount / LIBRARY_PAGE_SIZE));
   const pageIndex = Math.min(libraryPage, libraryPages - 1);
   const libraryStart = pageIndex * LIBRARY_PAGE_SIZE;
-  const currentRun = data?.runs.find(r => r.id === runId && r.media_id === activeId);
+  const currentRun = data?.runs.find(r => r.id === runId && r.media_id === activeId && (!r.project_id || r.project_id === project?.id));
   const legacyBoard = getBoard(activeId);
-  const draft = project && editor.draft ? { ...legacyBoard, ...editor.draft, revision: String(project.revision),
+  const draft = project && editor.draft ? { ...getBoard(project.id), ...editor.draft, revision: String(project.revision),
     output: !editor.saving && project.delivery ? { revision: String(project.revision), media: project.delivery.media } : undefined } : legacyBoard;
   const placedClips = useMemo(() => timelineClips(draft.sequence, draft.shots, activeId), [draft.sequence, draft.shots, activeId]);
   const placedDuration = sequenceDuration(placedClips);
@@ -168,25 +249,31 @@ export default function App() {
   const shotEvidenceCurrent = storyboardShot && sameShotEvidence(committedShot, storyboardShot);
   const shotWork = shotEvidenceCurrent && storyboardShot ? project?.work[storyboardShot.id] : undefined;
   const projectEvents = editor.events.filter(e => e.run_id === project?.run?.id && e.seq <= (project?.event_seq ?? 0));
-  const chatTurns = chatByMedia[activeId] ?? [];
+  const chatTurns = project ? conversation.turns.map(turn => ({
+    id: turn.id, instruction: turn.instruction, scope: project.name, runId: turn.run_id ?? undefined,
+    reply: turn.reply, modelReply: turn.model_reply, receipt: turn.receipt,
+    status: turn.status, binding: turn.binding, execution: turn.execution_status,
+    suggestion: turn.suggestion, attachments: turn.attachments,
+  })) : chatByMedia[activeId] ?? [];
   const latestProgress = project?.run && ['running', 'rendering'].includes(project.run.status)
     ? [...projectEvents].reverse().find(event => editProgressTypes.has(event.type))?.message : undefined;
   const scopedBoard = Boolean(project);
-  const batchKey = JSON.stringify([activeId, storyboardShot?.id, shotWork?.retrieval_id,
+  const batchKey = JSON.stringify([workspaceId, storyboardShot?.id, shotWork?.retrieval_id, project?.last_query_run,
     boardPick?.run_id, boardPick?.candidate_id, boardPick?.start, boardPick?.end]);
   const candidateBatches: { id: string; label: string }[] = [];
   if (scopedBoard) {
-    for (const [id, label] of [[shotWork?.retrieval_id, '最新检索'], [boardPick?.run_id, '当前选片批次'], [currentRun?.id, '历史候选']] as const) {
+    for (const [id, label] of [[shotWork?.retrieval_id, '镜头检索'], [project?.last_query_run, '项目检索'],
+      [boardPick?.run_id, '当前选片批次'], [currentRun?.id, '历史候选']] as const) {
       if (id && !candidateBatches.some(batch => batch.id === id)) candidateBatches.push({ id, label });
     }
   }
-  const defaultBatch = shotWork?.retrieval_id || boardPick?.run_id || (!storyboardShot ? currentRun?.id : '') || '';
+  const defaultBatch = shotWork?.retrieval_id || project?.last_query_run || boardPick?.run_id || (!storyboardShot ? currentRun?.id : '') || '';
   const candidateBatchId = scopedBoard
     ? candidateBatchChoice?.scope === batchKey && candidateBatches.some(b => b.id === candidateBatchChoice.id)
       ? candidateBatchChoice.id : defaultBatch
     : runId;
   const candidateRun = scopedBoard
-    ? data?.runs.find(run => run.id === candidateBatchId && run.media_id === activeId)
+    ? data?.runs.find(run => run.id === candidateBatchId && run.media_id === activeId && (!run.project_id || run.project_id === project?.id))
     : collaborative ? undefined : currentRun;
   const previewKey = JSON.stringify([batchKey, candidateBatchId]);
   const boardPreview = storyboardCandidatePreview?.scope === previewKey &&
@@ -201,6 +288,8 @@ export default function App() {
   const poolVerdict = (c: Candidate) => isBoardPick(c.candidate_id) && project ? shotCheck ?? 'pending' : c.review_verdict;
   const isVerified = (verdict: string) => ['agent', 'manual', 'pass'].includes(verdict);
   const visibleCandidates = (candidateRun?.candidates ?? []).filter(c => !onlyReviewed || isVerified(poolVerdict(c)));
+  const menuCandidate = candidatesOpen && candidateMenu?.batch === candidateBatchId
+    ? visibleCandidates.find(candidate => candidate.candidate_id === candidateMenu.id) : undefined;
   const jobActive = job?.status === 'running' || job?.status === 'cancelling';
   const busy = jobActive || importing || submitting;
   const sourceDuration = media?.duration || 10;
@@ -210,15 +299,22 @@ export default function App() {
   const sourcePlaybackStart = fineTuneId ? 0 : sourceRange[0];
   const sourcePlaybackEnd = fineTuneId ? total : sourceRange[1];
   const rangePreviewScope = JSON.stringify([previewKey, boardPreview?.candidateId]);
-  const contextJob = job && (!job.media_id || job.media_id === activeId) && (!job.run || job.run.media_id === activeId) && (!job.result?.run || job.result.run.id === runId) ? job : null;
-  const viewContext = useRef({ runId, activeId, busy });
-  viewContext.current = { runId, activeId, busy };
+  const contextJob = job && (!job.scope?.project_id || job.scope.project_id === project?.id) &&
+    (!job.media_id || job.media_id === activeId) && (!job.run || job.run.media_id === activeId) &&
+    (!job.result?.run || job.result.run.id === runId) ? job : null;
+  const viewContext = useRef({ runId, activeId, busy, projectId: project?.id });
+  viewContext.current = { runId, activeId, busy, projectId: project?.id };
 
   useEffect(() => {
     setSequencePlaying(false); setDirectPlaying(false); setSequencePreview(false); setSequenceCursor(0);
     setSequenceSelection([]); setFineTuneId(undefined); setInspectedTime(undefined); setPreviewReady({});
     setTimelineView(undefined); setBoardView(undefined); setMonitorCommand(undefined);
-  }, [activeId]);
+    setCandidateMenu(undefined); setStoryboardCandidatePreview(null); setCandidateBatchChoice(undefined);
+    setStoryboardShotId(''); setRunView(undefined); setOpenAssetRequest(undefined);
+    if (project) {
+      setRunId(''); setOutput(null); setDelivery(null); setArtifactId(''); setHistoryPreview(false);
+    }
+  }, [workspaceId]);
 
   useEffect(() => {
     if (!sequencePlaying || (previewAsset && underCursor && !previewReady[underCursor.id])) return;
@@ -236,25 +332,13 @@ export default function App() {
   }, [sequenceCursor, previewDuration, sequencePlaying]);
 
   useEffect(() => {
-    if (!activeId || !editor.events.length) return;
-    const replies = editChatReplies(editor.events);
-    if (!replies.size) return;
-    setChatByMedia(current => {
-      const turns = current[activeId];
-      if (!turns?.some(turn => !turn.reply && turn.runId && replies.has(turn.runId))) return current;
-      return { ...current, [activeId]: turns.map(turn => turn.reply || !turn.runId || !replies.has(turn.runId)
-        ? turn : { ...turn, reply: replies.get(turn.runId) }) };
-    });
-  }, [activeId, editor.events]);
-
-  useEffect(() => {
-    if (collaborative && activeId) {
+    if (editorVisible && collaborative && activeId) {
       const local = getBoard(activeId);
       void editor.open(activeId, { prompt: local.prompt, max_seconds: null, shots: local.shots }).catch(e => setError(e.message));
     }
     // The project hook deduplicates opens; local canvas motion is not a project change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [collaborative, activeId, data?.instance_id]);
+  }, [editorVisible, collaborative, activeId, data?.instance_id]);
 
   useEffect(() => {
     if (!scopedBoard || !candidateBatchId || candidateBatchId === currentRun?.id) return;
@@ -303,12 +387,15 @@ export default function App() {
       sessionRef.current = next;
       setData(next); setConnection('connected');
       if (catalogOnly && previous && !restarted) return;
-      if (!previous) {
+      if (!previous && routeRef.current.view === 'editor' && !routeRef.current.projectId && !routeRef.current.mediaId) {
         const visibleRun = next.runs.find(run => next.media.some(item => item.id === run.media_id));
         if (visibleRun) selectRun(visibleRun); else if (next.media[0]) setActiveId(next.media[0].id);
       }
       const priorJob = jobRef.current;
       let recovered = next.active_job || (!previous ? next.latest_job : null);
+      if (!previous && routeRef.current.view === 'home' && next.active_job?.media_id) {
+        navigate({ view: 'editor', mediaId: next.active_job.media_id, projectId: next.active_job.scope?.project_id }, true);
+      }
       if (restarted && priorJob && !recovered) {
         if (next.latest_job?.id === priorJob.id) recovered = next.latest_job;
         else {
@@ -318,10 +405,15 @@ export default function App() {
         }
       }
       if (recovered) {
+        if (recovered.scope?.project_id && previous && viewContext.current.projectId !== recovered.scope.project_id) return;
         if (previous && !restarted && recovered.kind === 'collaborative_edit' && recovered.media_id === viewContext.current.activeId) return;
         setJob(recovered);
         const run = recovered.result?.run || recovered.run || next.runs.find(r => r.id === recovered.run_id);
-        const restoreView = !previous || ['running', 'cancelling'].includes(recovered.status) || Boolean(priorJob && ['running', 'cancelling'].includes(priorJob.status));
+        const target = routeRef.current;
+        const restoreView = target.view === 'editor'
+          && (!target.mediaId || target.mediaId === recovered.media_id)
+          && (!target.projectId || target.projectId === recovered.scope?.project_id)
+          && (!previous || ['running', 'cancelling'].includes(recovered.status) || Boolean(priorJob && ['running', 'cancelling'].includes(priorJob.status)));
         if (restoreView && recovered.media_id && (recovered.kind.startsWith('storyboard_') || recovered.kind === 'collaborative_edit')) {
           const sourceRun = next.runs.find(item => item.media_id === recovered.media_id);
           if (sourceRun) selectRun(sourceRun);
@@ -334,23 +426,21 @@ export default function App() {
       if (restarted) setNotice('服务已重新连接；未自动重跑任务');
     } catch { setConnection('reconnecting'); }
     finally { reconnecting.current = false; }
-  }, [selectRun]);
+  }, [selectRun, navigate]);
 
   const post = useCallback(async (path: string, body: unknown) => {
     let response: Response;
     try {
       response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Studio-Token': sessionRef.current?.token || '' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
-    } catch {
+    } catch (error) {
       setConnection('reconnecting'); void reconnect();
-      throw new Error('连接中断，正在确认任务状态。请勿重复提交。');
+      throw new Error(connectionFailure(error, true));
     }
-    const value = await response.json();
     if (response.status === 403) {
       await reconnect();
       throw new Error('本地连接凭证已刷新，请确认任务状态后重新操作');
     }
-    if (!response.ok) throw new Error(value.error || '请求失败');
-    return value;
+    return readStudioJson<any>(response);
   }, [reconnect]);
 
   async function updateAsset(item: Media, changes: { favorite?: boolean; name?: string; hidden?: boolean }) {
@@ -381,8 +471,15 @@ export default function App() {
     const useTrim = Boolean(cutRange);
     const start = Math.min(Math.max(0, useTrim ? sourceRange[0] : video.current?.currentTime ?? position), Math.max(0, media.duration - .1));
     const end = Math.min(media.duration, start + 30, useTrim && sourceRange[1] > start ? sourceRange[1] : media.duration);
+    openSourcePreview(start, end);
+  }
+
+  function openSourcePreview(start: number, end: number) {
+    if (!media) return;
+    end = Math.min(end, start + 30, media.duration);
     if (end <= start) return;
     video.current?.pause();
+    setPreviewError('');
     setPreviewRange({ url: `/api/preview/${media.id}?start=${start}&end=${end}`, start, end, scope: rangePreviewScope });
     previewDialog.current?.showModal();
   }
@@ -482,7 +579,9 @@ export default function App() {
     if (!job || ['running', 'cancelling'].includes(job.status) || handledJob.current === job.id) return;
     handledJob.current = job.id;
     if (job.kind === 'collaborative_edit') {
-      if (job.status === 'failed') setError(job.error || '剪辑任务未完成');
+      if (job.status === 'failed' && (!job.scope?.project_id || job.scope.project_id === viewContext.current.projectId)) {
+        setError(job.error || '剪辑任务未完成');
+      }
       return;
     }
     if (job.status !== 'complete') {
@@ -612,6 +711,7 @@ export default function App() {
 
   useEffect(() => {
     const keydown = (e: KeyboardEvent) => {
+      if (!editorVisible) return;
       const target = e.target as HTMLElement;
       if (target.closest('input, textarea, select, dialog, [contenteditable], [role="slider"], .storyboard-canvas, .video-timeline') || document.querySelector('dialog[open]')) return;
       if (sequencePreview) return;
@@ -624,15 +724,23 @@ export default function App() {
       }
     };
     window.addEventListener('keydown', keydown); return () => window.removeEventListener('keydown', keydown);
-  }, [togglePlay, position, outputPosition, seek, seekOutput, viewingOutput, output, media, sequencePreview]);
+  }, [editorVisible, togglePlay, position, outputPosition, seek, seekOutput, viewingOutput, output, media, sequencePreview]);
 
-  function chooseMedia(item: Media, fromAgent = false) {
+  function chooseMedia(item: Media, fromAgent = false, preserveRoute = false) {
     if (busy && !fromAgent) return;
     setJob(null); setActiveId(item.id); setOutput(null); setDelivery(null); setArtifactId(''); setPosition(0); setRulerAnchor(0); setHistoryPreview(false);
     setStoryboardCandidatePreview(null);
     setCandidateBatchChoice(undefined);
-    const existing = data?.runs.find(r => r.media_id === item.id);
+    const existing = collaborative ? undefined : data?.runs.find(r => r.media_id === item.id);
     if (existing) selectRun(existing); else setRunId('');
+    if (!preserveRoute && item.id !== activeId && routeRef.current.view === 'editor') navigate({ view: 'editor', mediaId: item.id }, false, true);
+  }
+
+  function enterProject(created: EditProject) {
+    const source = allMedia.find(item => item.id === created.media_id);
+    if (!source) throw new Error('项目的原片暂不可用');
+    if (source.id !== activeId) chooseMedia(source, true, true);
+    navigate({ view: 'editor', mediaId: source.id, projectId: created.id }, false, true);
   }
 
   function chooseCandidate(c: Candidate) {
@@ -666,7 +774,7 @@ export default function App() {
   }
 
   const layoutStoryboard = useCallback((points: BoardPositions) => {
-    setBoard(activeId, current => {
+    setBoard(workspaceId, current => {
       const positions = { ...current.positions };
       let changed = false;
       for (const [id, point] of Object.entries(points)) {
@@ -676,7 +784,7 @@ export default function App() {
       }
       return changed ? { ...current, positions } : current;
     });
-  }, [activeId, setBoard]);
+  }, [workspaceId, setBoard]);
 
   function selectStoryboardShot(id: string) {
     stopSequencePreview();
@@ -762,25 +870,27 @@ export default function App() {
     catch (e) { setError((e as Error).message); }
   }
 
-  async function sendInstruction(instruction: string, shot?: StoryboardShot) {
+  async function sendInstruction(instruction: string, target: InstructionTarget) {
+    const { shot, clipIds } = target;
     const record = (reply?: string, runId?: string) => {
       const turn = { id: crypto.randomUUID(), instruction, scope: shot?.title || '整条序列', reply, runId };
       setChatByMedia(previous => ({ ...previous, [activeId]: [...(previous[activeId] ?? []), turn].slice(-12) }));
     };
     if (project && /^我已核对当前镜头[。！!]?$/u.test(instruction.trim())) {
-      if (!shot?.pick) { setError('请先为当前镜头选片'); return false; }
+      const linked = clipIds.length === 1 ? placedClips.find(clip => clip.id === clipIds[0])?.shot_id : undefined;
+      const reviewShot = shot ?? (linked ? draft.shots.find(item => item.id === linked) : undefined);
+      if (!reviewShot?.pick) { setError('请选中一个已选片的分镜'); return false; }
       if (boardPreview) { setError('当前显示的是候选预览，请先选中已编排的镜头'); return false; }
-      const saved = await projectAction('commands', { op: 'verify_manual', shot_id: shot.id, confirmed: true }, project.revision);
-      if (saved) record('已标记为人工核对');
+      const saved = await projectAction('commands', { op: 'verify_manual', shot_id: reviewShot.id, confirmed: true,
+        chat_instruction: instruction }, project.revision);
       return Boolean(saved);
     }
-    if (!window.confirm('授权本次云端解析与必要的候选复核？')) return false;
+    if (!window.confirm('授权本次云端解析与必要的候选复核？本轮正常结束后，项目 Wiki 最多额外调用一次云端模型刷新摘要。')) return false;
     if (project) {
       const next = await projectAction('runs', {
         mode: 'tools', query: instruction, shot_id: shot?.id, auto_route: true, allow_cloud: true,
-        focused_clips: selectionIds, sequence_playhead: Math.max(0, Math.min(placedDuration, timelineCursor)),
+        focused_clips: clipIds, sequence_playhead: Math.max(0, Math.min(placedDuration, timelineCursor)),
       }, project.revision);
-      if (next) record(undefined, next.run?.id);
       return Boolean(next);
     }
     const next = await submitStoryboardJob('/api/storyboard/plan', { query: instruction, allow_cloud: true });
@@ -830,23 +940,29 @@ export default function App() {
   }
 
   async function importMedia(file?: File) {
+    if (!data || connection !== 'connected') { setError('请先连接本地服务'); return; }
     setImporting(true); setError('');
     try {
       let result;
       if (file) {
-        const response = await fetch('/api/import/upload', { method: 'POST', headers: { 'X-Studio-Token': data?.token || '', 'X-Filename-Encoded': encodeURIComponent(file.name) }, body: file });
-        result = await response.json(); if (!response.ok) throw new Error(result.error || '导入失败');
+        if (!file.size || file.size > 4 * 1024 ** 3) throw new Error('文件为空或超过 4 GB。大视频请通过本地路径导入。');
+        let response: Response;
+        try {
+          response = await fetch('/api/import/upload', { method: 'POST', headers: { 'X-Studio-Token': data?.token || '', 'X-Filename-Encoded': encodeURIComponent(file.name) }, body: file });
+        } catch (error) { throw new Error(connectionFailure(error, true)); }
+        result = await readStudioJson<{ media: Media }>(response);
       } else result = await post('/api/import/path', { path: importPath });
       const item: Media = result.media;
       setData(old => old ? { ...old, media: [...old.media.filter(m => m.id !== item.id), item],
         hidden_media: old.hidden_media?.filter(m => m.id !== item.id) } : old);
       setJob(null); setActiveId(item.id); setRunId(''); setOutput(null); setDelivery(null); setArtifactId(''); setPosition(0); setRulerAnchor(0); setHistoryPreview(false); setShowSource(true);
+      if (routeRef.current.view === 'editor') navigate({ view: 'editor', mediaId: item.id }, false, true);
       importDialog.current?.close(); setNotice('素材已加入本地工作台');
     } catch (e) { setError((e as Error).message); }
     finally { setImporting(false); }
   }
 
-  const modal = (ref: React.RefObject<HTMLDialogElement | null>, title: string, content: ReactNode, onClose?: () => void) => <dialog ref={ref} onClose={onClose} onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}><div className="dialog-head"><h2>{title}</h2><IconButton label="关闭窗口" onClick={() => ref.current?.close()}><X size={20}/></IconButton></div>{content}</dialog>;
+  const modal = (ref: React.RefObject<HTMLDialogElement | null>, title: string, content: ReactNode, onClose?: () => void) => <dialog ref={ref} className="workbench-dialog" aria-label={title} onClose={onClose} onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}><div className="dialog-head"><h2>{title}</h2><IconButton quiet label="关闭窗口" onClick={() => ref.current?.close()}><X size={20}/></IconButton></div>{content}</dialog>;
 
   function selectLibraryTab(next: LibraryTab) {
     if (next === libraryTab) return;
@@ -911,7 +1027,7 @@ export default function App() {
     setSequenceSelection(selected); setFineTuneId(clip.id);
   }
 
-  function editTimeline(sequence: EditTimeline, shotEdit?: ShotTimelineEdit) {
+  function editTimeline(sequence: EditTimeline, shotEdit?: ShotTimelineEdit, split?: TimelineSplit) {
     if (!multitrack || sequence.clips.length > MAX_VIDEO_CLIPS) return;
     editor.edit(activeId, current => {
       const target = shotEdit && current.shots.find(shot => shot.id === shotEdit.id);
@@ -922,7 +1038,7 @@ export default function App() {
           ? { ...shot, pick: { ...shot.pick, start: range[0], end: range[1] } } : shot)
         : current.shots.filter(shot => shot.id !== shotEdit.id);
       return { ...current, sequence, shots };
-    });
+    }, split ? { split } : undefined);
     if (fineTuneId && !sequence.clips.some(clip => clip.id === fineTuneId)) stopSequencePreview();
     else setSequenceSelection(current => current.filter(id => sequence.clips.some(clip => clip.id === id)));
   }
@@ -943,7 +1059,7 @@ export default function App() {
       if (!candidate || candidate.end_seconds - candidate.start_seconds < MIN_CLIP) return;
       if (at + candidate.end_seconds - candidate.start_seconds > sequenceLimit) { setError('片段放置后超过序列时长上限'); return; }
       clip = { id: crypto.randomUUID(), track, at, media_id: activeId, title: run?.request?.slice(0, 160) || '候选片段',
-        start: candidate.start_seconds, end: candidate.end_seconds };
+        start: candidate.start_seconds, end: candidate.end_seconds, run_id: payload.runId, candidate_id: payload.candidateId };
     }
     if (!clip) return;
     editTimeline(freezeTimeline(Math.max(sequenceTracks, track + 1), [...placedClips, clip]));
@@ -973,8 +1089,7 @@ export default function App() {
   </>;
   const menuAsset = assetMenu && allMedia.find(item => item.id === assetMenu.id);
   function assetMenuAt(item: Media, anchor: HTMLElement, x?: number, y?: number) {
-    const box = anchor.getBoundingClientRect();
-    setAssetMenu({ id: item.id, anchor, x: x || box.left, y: y || box.bottom + 4 });
+    setAssetMenu({ id: item.id, ...menuAnchor(anchor, x, y) });
   }
 
   function closeAssetMenu(restoreFocus: boolean) {
@@ -1012,6 +1127,11 @@ export default function App() {
       if (event.seq <= through || event.seq > project.event_seq) continue;
       through = event.seq;
       if (event.type === 'catalog.changed') { void reconnect(true); continue; }
+      if (event.type === 'candidates.ready' && !event.shot_id && event.payload?.retrieval_id &&
+          event.payload.retrieval_id === project.last_query_run) {
+        setCandidateBatchChoice({ scope: batchKey, id: event.payload.retrieval_id });
+        setCandidatesOpen(true);
+      }
       const view = event.type === 'workspace.view' ? event.payload?.view : undefined;
       if (!view) continue;
       if (view.open_media_id) {
@@ -1027,7 +1147,6 @@ export default function App() {
       if (view.muted !== undefined) setMuted(view.muted);
       if (view.fit !== undefined) setFit(view.fit);
       if (view.glass !== undefined) setGlass(view.glass);
-      if (view.background_paused !== undefined) setBackgroundPaused(view.background_paused);
       if (view.palette !== undefined && flowPalettes[view.palette]) setPalette(view.palette);
       if (view.reviewed_only !== undefined) setOnlyReviewed(view.reviewed_only);
       if (view.candidates_open !== undefined) setCandidatesOpen(view.candidates_open);
@@ -1119,44 +1238,85 @@ export default function App() {
     return () => player.removeEventListener('loadedmetadata', apply);
   }, [monitorCommand, activeId, sequencePreview, viewingOutput]);
 
-  const staticBackground = <div className={`flow-world palette-${palette}`} aria-hidden="true"><div className="flow-fallback"/></div>;
-  return <div className={`studio ${glass ? '' : 'glass-off'}`}>
-    <Suspense fallback={staticBackground}><FlowBackground paused={backgroundPaused} palette={palette}/></Suspense>
-    <a className="skip-link" href="#workspace">跳到剪辑工作台</a>
-    <div className="app-body">
+  useEffect(() => {
+    if (editorVisible) return;
+    video.current?.pause(); outputVideo.current?.pause();
+    setSequencePlaying(false); setDirectPlaying(false);
+    setAssetMenu(undefined); setCandidateMenu(undefined);
+    if (docks.drawer) docks.close();
+    // Minimize an inactive workbench without unmounting the working project.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editorVisible]);
+
+  return <div className={`studio ${route.view === 'home' ? 'studio-home' : ''} ${glass ? '' : 'glass-off'}`}>
+    <div className={`flow-world ${route.view === 'home' ? 'studio-home-background' : 'is-paused studio-static-background'} palette-${palette}`} aria-hidden="true"><div className="flow-fallback"/></div>
+    <a className="skip-link" href={editorVisible ? '#workspace' : route.view === 'home' ? '#project-home' : '#project-open-state'}>
+      {editorVisible ? '跳到剪辑工作台' : route.view === 'home' ? '跳到项目首页' : '跳到项目状态'}
+    </a>
+    <ProjectHome active={route.view === 'home'} animate={animateHello} token={data?.token} offline={connection === 'reconnecting'}
+      media={allMedia} collaborative={collaborative} request={editor.request}
+      onOpen={summary => navigate({ view: 'editor', mediaId: summary.media_id, projectId: summary.id })}
+      onCreate={async (id, name, goal) => enterProject(await editor.create(id, name, goal))}
+      onRetry={() => void reconnect()} onEditor={() => navigate(lastEditor.current, false, visitedEditor)}
+      onImport={() => importDialog.current?.showModal()}/>
+    {route.view === 'editor' && !editorVisible && <main id="project-open-state" className="project-open-state" aria-label="打开剪辑项目">
+      <div role={routeError || connection === 'reconnecting' ? 'alert' : 'status'}>
+        {routeError || (connection === 'reconnecting' ? '本地服务未连接，暂时无法打开项目' : '正在打开剪辑项目…')}
+      </div>
+      <button type="button" className="lg" onClick={() => navigate({ view: 'home' })}>返回项目首页</button>
+      {(routeError || connection === 'reconnecting') && <button type="button" className="lg" onClick={() => {
+        setRouteError(''); setRouteAttempt(n => n+1); void reconnect();
+      }}>重试</button>}
+    </main>}
+    {visitedEditor && <div className="app-body" hidden={!editorVisible}>
       <header className="topbar">
         <div className="workspace-navigation">
-          <a className="wordmark" href="#workspace">cutliner<span className="wordmark-dot"/></a>
-          <IconButton label="导入素材" disabled={busy || !data} onClick={() => importDialog.current?.showModal()}><Plus size={17}/></IconButton>
+          <a className="wordmark" href="/" aria-label="返回项目首页" title="项目首页" onClick={event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault(); navigate({ view: 'home' });
+          }}>cutliner<span className="wordmark-dot"/></a>
+          <IconButton quiet label="导入素材" disabled={busy || !data} onClick={() => importDialog.current?.showModal()}><Plus size={17}/></IconButton>
         </div>
-        <div className="workspace-title" title={media?.name}>{media?.name || '剪辑工作台'}</div>
+        <div className="workspace-title" title={media?.name}>{project ? <ProjectMenu key={project.id}
+          project={project} request={editor.request} report={setError}
+          archiveJump={archiveJump?.project === project.id ? archiveJump.ids : undefined}
+          onArchiveOpened={() => setArchiveJump(undefined)}
+          onSwitch={async id => enterProject(await editor.switchTo(activeId, id))}
+          onCreate={async (name, goal) => enterProject(await editor.create(activeId, name, goal))}
+          onBrief={(name, goal) => editor.action(activeId, 'brief', { name, goal })}/>
+          : media?.name || '剪辑工作台'}</div>
         <div className="top-actions">
           <span className={`local-status ${connection !== 'connected' ? 'disconnected' : ''}`} title={connection === 'connected' ? '本地已连接' : '本地服务未连接'} aria-label={connection === 'connected' ? '本地已连接' : '本地服务未连接'} role="img"><i/></span>
-          <IconButton label="定位剪辑对话" aria-controls="edit-chat" onClick={() => {
+          {docks.compact && <IconButton quiet label="素材面板" aria-controls="library-panel" aria-expanded={docks.drawer === 'library'}
+            onClick={event => docks.open('library', event.currentTarget)}><LibraryBig size={17}/></IconButton>}
+          <IconButton quiet label={docks.compact ? '候选与剪辑对话' : '定位剪辑对话'}
+            aria-controls={docks.compact ? 'editing-workbench' : 'edit-chat'}
+            aria-expanded={docks.compact ? docks.drawer === 'chat' : undefined} onClick={event => {
+            if (docks.compact) { docks.open('chat', event.currentTarget); return; }
             const input = document.getElementById('edit-instruction');
             if (input instanceof HTMLTextAreaElement && !input.disabled) input.focus();
             else document.getElementById('edit-chat')?.scrollIntoView({ block: 'nearest' });
           }}><MessageSquare size={16}/></IconButton>
-          <IconButton label="工作台设置" onClick={() => settingsDialog.current?.showModal()}><Settings2 size={17}/></IconButton>
-          {output && <a className="export-button lg" aria-label="下载成片" title="下载成片" href={output.url} download={output.filename}><span className="export-label">下载成片</span><ArrowDownToLine size={15}/></a>}
+          <IconButton quiet label="工作台设置" onClick={() => settingsDialog.current?.showModal()}><Settings2 size={17}/></IconButton>
+          {output && <a className="export-button cl-control cl-secondary" aria-label="下载成片" title="下载成片" href={output.url} download={output.filename}><span className="export-label">下载成片</span><ArrowDownToLine size={15}/></a>}
         </div>
       </header>
 
       <div className="task-control-bar" aria-label="任务控制">
         <div className="task-status" role="status">
-          {connection !== 'connected' ? <WifiOff size={13}/> : jobActive || projectRunning ? <LoaderCircle size={13} className="spin"/> : <Workflow size={13}/>}
-          <span title={job?.stage}>{connection === 'reconnecting' ? '正在重新连接' : connection === 'connecting' ? '正在连接' : project?.run?.message || (jobActive ? job.stage : boardOutput ? '成片已导出' : '就绪')}</span>
+          {connection !== 'connected' ? <WifiOff size={13}/> : (jobActive && contextJob) || projectRunning ? <LoaderCircle size={13} className="spin"/> : <Workflow size={13}/>}
+          <span title={contextJob?.stage}>{connection === 'reconnecting' ? '正在重新连接' : connection === 'connecting' ? '正在连接' : project?.run?.message || (jobActive && contextJob ? contextJob.stage : boardOutput ? '成片已导出' : '就绪')}</span>
         </div>
         <div className="task-control-actions">
           {connection === 'reconnecting' && <button className="lg" onClick={() => void reconnect()}>重连</button>}
-          {jobActive && <button className="lg job-stop" disabled={stopping || job?.status === 'cancelling' || connection !== 'connected'} title="停止后续工作；已发送的 API 请求可能仍计费" onClick={() => void stopJob()}><Square size={12}/>{stopping || job?.status === 'cancelling' ? '正在停止' : '停止任务'}</button>}
-          {job?.can_retry && !busy && <button className="lg" disabled={connection !== 'connected'} onClick={() => { setRetryConsent(false); retryDialog.current?.showModal(); }}><RotateCcw size={13}/>重试任务</button>}
+          {jobActive && contextJob && <button className="lg job-stop" disabled={stopping || contextJob.status === 'cancelling' || connection !== 'connected'} title="停止后续工作；已发送的 API 请求可能仍计费" onClick={() => void stopJob()}><Square size={12}/>{stopping || contextJob.status === 'cancelling' ? '正在停止' : '停止任务'}</button>}
+          {contextJob?.can_retry && !busy && <button className="lg" disabled={connection !== 'connected'} onClick={() => { setRetryConsent(false); retryDialog.current?.showModal(); }}><RotateCcw size={13}/>重试任务</button>}
           <button className="lg records-trigger" aria-haspopup="dialog" aria-controls="agent-records" onClick={() => { recordsDialog.current?.showModal(); setRecordsOpen(true); }}><Workflow size={13}/>执行记录</button>
         </div>
       </div>
 
-      <main id="workspace" className="workspace storyboard-workspace">
-        <StoryboardBoard draft={draft} mediaId={activeId} selected={storyboardShot}
+      <main id="workspace" className={`workspace storyboard-workspace${libraryRail ? ' library-collapsed' : ''}`}>
+        <StoryboardBoard key={workspaceId} draft={draft} mediaId={activeId} selected={storyboardShot}
           disabled={!data || (collaborative ? !project : busy)} onSelect={selectStoryboardShot}
           onLayout={layoutStoryboard} onConnect={(from, to) => editStoryboard(shots => connectShots(shots, from, to))}
           onDrop={dropOnStoryboard} viewCommand={boardView}/>
@@ -1173,8 +1333,8 @@ export default function App() {
               {viewingOutput && !isBoardOutput && delivery?.reviewed && <span className="verified-stamp"><ShieldCheck size={12}/>已复核</span>}
             </div>
             <div className="viewer-mode">
-              {media && !viewingOutput && !sequencePreview && !directSelection && <button className="lg" onClick={openRangePreview}>选段预览</button>}
-              <button className="lg" onClick={() => setFit(!fit)} aria-label="填充画面" aria-pressed={!fit}>{fit ? '适应' : '填充'}</button>
+              {media && !viewingOutput && !sequencePreview && !directSelection && <button className="cl-control" onClick={openRangePreview}>选段预览</button>}
+              <button className="cl-control" onClick={() => setFit(!fit)} aria-label="填充画面" aria-pressed={!fit}>{fit ? '适应' : '填充'}</button>
             </div>
           </div>
           <div className="preview-stage" ref={stage}>
@@ -1185,6 +1345,7 @@ export default function App() {
                   playing={front && (directSelection ? directPlaying : sequencePlaying)} muted={!front || muted} fit={fit}
                   onToggle={directSelection ? () => setDirectPlaying(value => !value) : toggleSequence}
                   onReady={ready => setClipReady(clip.id, ready)}
+                  onUnavailable={front ? reason => { setSequencePlaying(false); setDirectPlaying(false); setError(reason); } : undefined}
                   onSourceTime={directSelection ? setInspectedTime : undefined} onSourceEnded={directSelection ? () => setDirectPlaying(false) : undefined}/>
               </div>;
             }).concat(underCursor ? [] : [<div className="sequence-monitor-gap" key="gap" aria-label="序列空白画面"/>]) : viewingOutput && output ?
@@ -1211,20 +1372,20 @@ export default function App() {
           </div>
           <div className="transport" aria-label="播放控制">
             <div className="transport-buttons">
-              <IconButton label={sequencePreview || viewingOutput ? '跳到成片开头' : '跳到选段开头'} onClick={() => transportSeek(sequencePreview || viewingOutput ? 0 : sourceRange[0])} disabled={!playable}><SkipBack size={16}/></IconButton>
-              <IconButton label={transportPlaying ? '暂停' : '播放'} className="play-button" onClick={() => directSelection ? setDirectPlaying(value => !value) : sequencePreview ? toggleSequence() : !viewingOutput && media?.id === unsupportedMedia ? openRangePreview() : void togglePlay()} disabled={!playable}>{transportPlaying ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</IconButton>
-              <IconButton label={sequencePreview || viewingOutput ? '跳到成片结尾' : '跳到选段结尾'} onClick={() => transportSeek(sequencePreview || viewingOutput ? transportDuration : sourceRange[1])} disabled={!playable}><SkipForward size={16}/></IconButton>
+              <IconButton quiet label={sequencePreview || viewingOutput ? '跳到成片开头' : '跳到选段开头'} onClick={() => transportSeek(sequencePreview || viewingOutput ? 0 : sourceRange[0])} disabled={!playable}><SkipBack size={16}/></IconButton>
+              <IconButton quiet label={transportPlaying ? '暂停' : '播放'} aria-pressed={transportPlaying} className="play-button cl-secondary" onClick={() => directSelection ? setDirectPlaying(value => !value) : sequencePreview ? toggleSequence() : !viewingOutput && media?.id === unsupportedMedia ? openRangePreview() : void togglePlay()} disabled={!playable}>{transportPlaying ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</IconButton>
+              <IconButton quiet label={sequencePreview || viewingOutput ? '跳到成片结尾' : '跳到选段结尾'} onClick={() => transportSeek(sequencePreview || viewingOutput ? transportDuration : sourceRange[1])} disabled={!playable}><SkipForward size={16}/></IconButton>
             </div>
             <input className="transport-progress" type="range" min={0} max={transportDuration || 1} step="0.01" value={Math.min(transportPosition, transportDuration)} disabled={!playable} aria-label={sequencePreview ? '序列播放进度' : viewingOutput ? '成片播放进度' : '原片播放进度'} aria-valuetext={timecode(transportPosition, true)} onChange={e => transportSeek(e.currentTarget.valueAsNumber)}/>
             <span className="transport-time">{timecode(transportPosition, true)}<small> / {timecode(transportDuration, true)}</small></span>
             <div className="transport-buttons">
-              <IconButton label={muted ? '打开声音' : '静音'} aria-pressed={!muted} disabled={!playable} onClick={() => setMuted(!muted)}>{muted ? <VolumeX size={16}/> : <Volume2 size={16}/>}</IconButton>
-              <IconButton label="全屏预览" disabled={!playable} onClick={() => { void stage.current?.requestFullscreen().catch(() => setNotice('当前窗口不支持全屏')); }}><Expand size={16}/></IconButton>
+              <IconButton quiet label={muted ? '打开声音' : '静音'} aria-pressed={!muted} disabled={!playable} onClick={() => setMuted(!muted)}>{muted ? <VolumeX size={16}/> : <Volume2 size={16}/>}</IconButton>
+              <IconButton quiet label="全屏预览" disabled={!playable} onClick={() => { void stage.current?.requestFullscreen().catch(() => setNotice('当前窗口不支持全屏')); }}><Expand size={16}/></IconButton>
             </div>
           </div>
         </section>
         <section className="sequence-workbench" aria-label="成片时间线">
-          <VideoTimeline key={activeId} clips={placedClips} tracks={sequenceTracks} duration={placedDuration} cursor={timelineCursor} zoomCommand={timelineView}
+          <VideoTimeline key={workspaceId} clips={placedClips} tracks={sequenceTracks} duration={placedDuration} cursor={timelineCursor} zoomCommand={timelineView}
             selectedIds={selectionIds} previewDuration={previewDuration} playing={sequencePlaying} editable={multitrack} limit={sequenceLimit}
             onPlay={toggleSequence} onSeek={seekTimeline} onSelect={selectSequenceClip} onFineTune={fineTuneClip} onChange={editTimeline} onDrop={dropTimeline}
             sourceDuration={id => allMedia.find(item => item.id === id)?.duration ?? 0}/>
@@ -1241,28 +1402,45 @@ export default function App() {
             onUnlock={() => storyboardShot && editStoryboard(shots => shots.map(shot => shot.id === storyboardShot.id ? { ...shot, locked: false } : shot))}/>
         </section>
 
-        <aside id="library-panel" className="library" aria-label="素材与历史">
+        {docks.compact && docks.drawer && <div className="workbench-drawer-backdrop" aria-hidden="true" onClick={docks.close}/>}
+        <aside id="library-panel" className={`library${libraryRail ? ' library-icon-rail' : ''}`} aria-label="素材与历史"
+          hidden={docks.compact && docks.drawer !== 'library'} role={docks.compact ? 'dialog' : undefined}
+          aria-modal={docks.compact && docks.drawer === 'library' ? true : undefined}>
+          <div className="library-dock-bar">
+            {docks.compact ? <><span>素材面板</span><IconButton label="关闭素材面板" data-dock-close onClick={docks.close}><X size={17}/></IconButton></>
+              : <IconButton label={libraryRail ? '展开素材面板' : '收起素材面板'} aria-controls="library-content"
+                  aria-expanded={!libraryRail} onClick={() => docks.setDesktopCollapsed(!libraryRail)}>
+                  {libraryRail ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</IconButton>}
+          </div>
           <div className="library-tabs" role="tablist" aria-label="素材面板"
+            aria-orientation={libraryRail ? 'vertical' : 'horizontal'}
             onKeyDown={event => {
               const index = visibleLibraryTabs.findIndex(([key]) => key === libraryTab);
               const count = visibleLibraryTabs.length;
               const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1
-                : event.key === 'ArrowLeft' ? (index + count - 1) % count
-                  : event.key === 'ArrowRight' ? (index + 1) % count : -1;
+                : event.key === 'ArrowLeft' || (libraryRail && event.key === 'ArrowUp') ? (index + count - 1) % count
+                  : event.key === 'ArrowRight' || (libraryRail && event.key === 'ArrowDown') ? (index + 1) % count : -1;
               if (nextIndex < 0) return;
               event.preventDefault(); event.stopPropagation();
               const next = visibleLibraryTabs[nextIndex][0];
               selectLibraryTab(next);
               document.getElementById(`library-tab-${next}`)?.focus();
             }}>
-            {visibleLibraryTabs.map(([key, label]) => <button key={key} id={`library-tab-${key}`} type="button" role="tab"
+            {visibleLibraryTabs.map(([key, label, Icon]) => <button key={key} id={`library-tab-${key}`} type="button" role="tab" aria-label={label} title={label}
               aria-controls={`library-${key}`} aria-selected={libraryTab === key} tabIndex={libraryTab === key ? 0 : -1}
-              onClick={() => selectLibraryTab(key)}>{label}
+              onClick={() => { selectLibraryTab(key); if (libraryRail) docks.setDesktopCollapsed(false); }}><Icon size={15} aria-hidden="true"/><span>{label}</span>
               {key === 'media' && <small aria-hidden="true">{data?.media.length ?? 0}</small>}
             </button>)}
           </div>
+          <div id="library-content" className="library-content" hidden={libraryRail}>
           <div id="library-media" className="library-pane" role="tabpanel" aria-labelledby="library-tab-media" hidden={libraryTab !== 'media'}>
             {libraryTab === 'media' && renderAssets()}
+          </div>
+          <div id="library-people" className="library-pane" role="tabpanel" aria-labelledby="library-tab-people" hidden={libraryTab !== 'people'}>
+            {libraryTab === 'people' && (media
+              ? <PeoplePanel key={media.id} mediaId={media.id} token={data?.token ?? ''} preview={openSourcePreview}
+                  locate={at => { seekSource(at); if (docks.compact) docks.close(); }}/>
+              : <p className="empty-state">请先在素材库选中一部影片。</p>)}
           </div>
           {visibleLibraryTabs.some(([key]) => key === 'archive') && <div id="library-archive" className="library-pane" role="tabpanel" aria-labelledby="library-tab-archive" hidden={libraryTab !== 'archive'}>
             {libraryTab === 'archive' && renderAssets()}
@@ -1272,8 +1450,13 @@ export default function App() {
               <div className="history-list">{libraryRuns.slice(libraryStart, libraryStart + LIBRARY_PAGE_SIZE).map(r => <button className={`history-item ${r.id === runId ? 'active' : ''}`} key={r.id} onClick={() => { if (!busy) { setJob(null); selectRun(r, true); } }} disabled={busy}><span>{r.created}<ArrowUpRight size={14}/></span><strong>{r.request || r.task.query}</strong><small>{historyLabel(r)}</small></button>)}{libraryRuns.length === 0 && <p className="empty-state">{filter ? '无匹配结果' : '暂无记录'}</p>}</div>
             </>}
           </div>
+          </div>
         </aside>
-        <aside className={`editing-workbench ${candidatesOpen ? '' : 'candidates-collapsed'}`} aria-label="候选与剪辑对话">
+        <aside id="editing-workbench" className={`editing-workbench ${candidatesOpen ? '' : 'candidates-collapsed'}`} aria-label="候选与剪辑对话"
+          hidden={docks.compact && docks.drawer !== 'chat'} role={docks.compact ? 'dialog' : undefined}
+          aria-modal={docks.compact && docks.drawer === 'chat' ? true : undefined}>
+          {docks.compact && <div className="editing-drawer-bar library-dock-bar"><span>候选与剪辑对话</span>
+            <IconButton label="关闭剪辑对话" data-dock-close onClick={docks.close}><X size={17}/></IconButton></div>}
           <section className="candidate-dock" aria-labelledby="candidate-dock-title">
             <h2 id="candidate-dock-title"><button type="button" className="dock-disclosure" aria-expanded={candidatesOpen}
               aria-controls="drawer-candidates" onClick={() => setCandidatesOpen(open => !open)}>
@@ -1282,8 +1465,8 @@ export default function App() {
           <div id="drawer-candidates" className="candidate-section" hidden={!candidatesOpen}>
             <div className="candidate-heading candidate-tools">
               <p className="storyboard-candidate-query" title={candidateRun?.request}>{candidateRun?.request || storyboardShot?.target}</p>
-              {candidateRun?.transcript && <a className="icon-button lg" href={`/api/transcripts/${candidateRun.id}/srt`} download="cutliner.srt" title="下载字幕 SRT" aria-label="下载字幕 SRT"><Captions size={16}/></a>}
-              <IconButton label={onlyReviewed ? '显示全部候选' : '仅显示已审核'} aria-pressed={onlyReviewed} onClick={() => setOnlyReviewed(!onlyReviewed)}><SlidersHorizontal size={16}/></IconButton>
+              {candidateRun?.transcript && <a className="icon-button cl-control cl-icon" href={`/api/transcripts/${candidateRun.id}/srt`} download="cutliner.srt" title="下载字幕 SRT" aria-label="下载字幕 SRT"><Captions size={16}/></a>}
+              <IconButton quiet label={onlyReviewed ? '显示全部候选' : '仅显示已审核'} aria-pressed={onlyReviewed} onClick={() => setOnlyReviewed(!onlyReviewed)}><SlidersHorizontal size={16}/></IconButton>
             </div>
             {(candidateBatches.length > 1 || (candidateBatches.length > 0 && !defaultBatch)) && <div className="storyboard-candidate-source">
               <GlassField><select aria-label="候选批次"
@@ -1304,6 +1487,16 @@ export default function App() {
               return <div className="candidate-row" key={`${candidateBatchId}/${c.candidate_id}`}>
               <button className={`candidate ${selectedPoolCandidate === c.candidate_id ? 'active' : ''}`} aria-pressed={selectedPoolCandidate === c.candidate_id}
                 onClick={() => chooseCandidate(c)} disabled={busy && !project}
+                aria-haspopup="menu" aria-expanded={menuCandidate?.candidate_id === c.candidate_id}
+                onContextMenu={event => {
+                  event.preventDefault();
+                  setCandidateMenu({ ...menuAnchor(event.currentTarget, event.clientX, event.clientY), id: c.candidate_id, batch: candidateBatchId });
+                }}
+                onKeyDown={event => {
+                  if (!opensMenu(event)) return;
+                  event.preventDefault(); event.stopPropagation();
+                  setCandidateMenu({ ...menuAnchor(event.currentTarget), id: c.candidate_id, batch: candidateBatchId });
+                }}
                 draggable={!busy || Boolean(project)} onDragStart={event => startStoryboardDrag(event, { kind: 'candidate', runId: candidateBatchId, candidateId: c.candidate_id })}>
                 <div className="candidate-image"><img draggable={false} loading="lazy" decoding="async" src={`/api/thumb/${activeId}?t=${(start + end) / 2}`} alt={`候选片段 ${i+1} 的中间画面`}/><span>{String(i+1).padStart(2,'0')}</span></div>
                 <div className="candidate-body"><strong>{timecode(start, true)}<span>—</span>{timecode(end, true)}</strong><p title={c.evidence_source === 'dialogue' ? c.model_evidence[0]?.label : undefined}>{c.model_evidence.map(e => e.modality === 'dialogue' ? e.label : data?.events.find(v => v.value === e.label)?.label || (e.modality === 'visual' ? '视觉匹配' : e.label)).filter((v,j,a) => a.indexOf(v) === j).join(' · ')}</p><div>{assigned && <span className="verdict pass">当前选片</span>}<span className={verified ? 'verdict pass' : 'verdict'}>{verified ? '已审核' : verdict === 'reject' ? '未通过' : '待审核'}</span><span className="model-score">{(end - start).toFixed(1)} 秒</span></div></div>
@@ -1316,9 +1509,20 @@ export default function App() {
             </div>
           </div>
           </section>
-          <StoryboardPanel key={activeId} draft={draft} mediaId={activeId} mediaName={media?.name}
-            selected={directSelection || (sequencePreview && (sequenceSelected.length !== 1 || !sequenceSelected[0].shot_id)) ? undefined : storyboardShot} sequenceDuration={placedDuration}
+          <StoryboardPanel key={workspaceId} draft={draft} mediaId={activeId} mediaName={project?.name || media?.name}
+            selected={draft.shots.find(shot => shot.id === storyboardShotId)}
+            selectedClips={sequenceSelected} sequenceDuration={placedDuration}
             turns={chatTurns} events={editor.events} disabled={!data || (collaborative ? !project : busy)} onInstruction={sendInstruction}
+            onOpenArchives={project ? ids => setArchiveJump({ project: project.id, ids }) : undefined}
+            onLoadEarlier={conversation.loadOlder} seed={composerSeed?.project === workspaceId ? composerSeed : undefined}
+            onNewProject={project ? async (goal, original) => {
+              try {
+                const created = await editor.create(activeId, goal.replace(/^(?:请)?(?:新建|另建|另开|新开)(?:一个)?(?:剪辑)?项目[：:\s]*/u, '').slice(0, 36) || '新剪辑', goal);
+                const rest = original.replace(/^(?:请)?(?:新建|另建|另开|新开)(?:一个)?(?:剪辑)?项目[：:\s]*/u, '');
+                enterProject(created);
+                setComposerSeed({ project: created.id, value: rest === original ? original : '生成初剪：' + goal });
+              } catch (e) { setError((e as Error).message); }
+            } : undefined}
             onExport={exportStoryboard} onPreview={() => { stopSequencePreview(); setHistoryPreview(false); setShowSource(false); }}
             collaboration={project && {
               running: projectRunning, status: project.run?.status || '', message: latestProgress || project.run?.message || '',
@@ -1328,9 +1532,25 @@ export default function App() {
             }}/>
         </aside>
       </main>
-    </div>
+    </div>}
 
-    {assetMenu && menuAsset && <AssetMenu x={assetMenu.x} y={assetMenu.y} onClose={closeAssetMenu} actions={menuAsset.library_hidden
+    {candidateMenu && menuCandidate && <ContextMenu x={candidateMenu.x} y={candidateMenu.y} id="candidate-action-menu" label="候选片段操作"
+      onClose={restore => { if (restore && candidateMenu.anchor.isConnected) candidateMenu.anchor.focus({ preventScroll: true }); setCandidateMenu(undefined); }}
+      actions={[
+        { label: '查看候选', icon: <Play size={14}/>, run: () => chooseCandidate(menuCandidate) },
+        { label: '加入分镜', icon: <Plus size={14}/>,
+          unavailable: draft.shots.length >= MAX_SHOTS && !(storyboardShot && !storyboardShot.pick && !storyboardShot.locked) ? '分镜已达上限' : undefined,
+          run: () => {
+            const target = storyboardShot && !storyboardShot.pick && !storyboardShot.locked ? storyboardShot : undefined;
+            assignStoryboardPick(candidateMenu.batch, menuCandidate.candidate_id, target ? { assignId: target.id } : {});
+          } },
+        { label: '加入序列', icon: <Clapperboard size={14}/>,
+          unavailable: !multitrack ? '项目未启用多轨编辑' : placedClips.length >= MAX_VIDEO_CLIPS ? '序列片段已达上限'
+            : placedDuration + menuCandidate.end_seconds - menuCandidate.start_seconds > sequenceLimit ? '序列剩余时长不足' : undefined,
+          run: () => dropTimeline({ kind: 'candidate', runId: candidateMenu.batch, candidateId: menuCandidate.candidate_id },
+            nextTrack(placedClips), placedDuration) },
+      ]}/>}
+    {assetMenu && menuAsset && <ContextMenu x={assetMenu.x} y={assetMenu.y} onClose={closeAssetMenu} actions={menuAsset.library_hidden
       ? [{ label: '恢复到素材库', icon: <RotateCcw size={14}/>, run: () => void updateAsset(menuAsset, { hidden: false }) }]
       : [
         { label: '重命名', icon: <Pencil size={14}/>, run: () => { setRenaming({ item: menuAsset, value: menuAsset.name }); renameDialog.current?.showModal(); } },
@@ -1344,7 +1564,7 @@ export default function App() {
     {error && <div className="error-toast" role="alert"><div><strong>需要注意</strong><p>{error}</p></div><IconButton label="关闭错误提示" onClick={() => setError('')}><X size={18}/></IconButton></div>}
     {notice && <div className="notice-toast" role="status"><Check size={17}/><span>{notice}</span><IconButton label="关闭通知" onClick={() => setNotice('')}><X size={15}/></IconButton></div>}
 
-    {modal(importDialog,'导入素材',<><input ref={fileInput} type="file" accept="video/*,.mkv" hidden onChange={e => { const file = e.target.files?.[0]; if(file) void importMedia(file); e.target.value=''; }}/><button className="file-drop" onClick={() => fileInput.current?.click()} disabled={importing} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if(e.dataTransfer.files[0]) void importMedia(e.dataTransfer.files[0]); }}><Plus size={28}/><strong>{importing ? '正在导入…' : '选择或拖入视频'}</strong><span>最大 4 GB</span></button><div className="or-divider">或通过本地路径导入</div><form onSubmit={e => { e.preventDefault(); void importMedia(); }}><label className="field-label">文件路径<input value={importPath} onChange={e => setImportPath(e.target.value)} placeholder="D:\Videos\my-video.mp4" required/></label><button className="primary lg" disabled={!importPath.trim() || importing} type="submit">导入 <ArrowRight size={17}/></button></form></>)}
+    {modal(importDialog,'导入素材',<><input ref={fileInput} type="file" accept="video/*,.mkv" hidden onChange={e => { const file = e.target.files?.[0]; if(file) void importMedia(file); e.target.value=''; }}/><button className="file-drop" onClick={() => fileInput.current?.click()} disabled={importing} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if(e.dataTransfer.files[0]) void importMedia(e.dataTransfer.files[0]); }}><Plus size={28}/><strong>{importing ? '正在导入…' : '选择或拖入视频'}</strong><span>最大 4 GB</span></button><div className="or-divider">或通过本地路径导入</div><form onSubmit={e => { e.preventDefault(); void importMedia(); }}><label className="field-label">文件路径<input value={importPath} onChange={e => setImportPath(e.target.value)} placeholder="D:\Videos\my-video.mp4" required/></label><button className="cl-control cl-primary" aria-busy={importing} disabled={!importPath.trim() || importing} type="submit">导入 <ArrowRight size={17}/></button></form></>)}
     {modal(renameDialog, '重命名素材', renaming && <form onSubmit={async event => {
       event.preventDefault();
       if (renaming.value.trim() && await updateAsset(renaming.item, { name: renaming.value.trim() })) renameDialog.current?.close();
@@ -1352,11 +1572,15 @@ export default function App() {
       onChange={event => setRenaming({ ...renaming, value: event.target.value })}/></label>
       <button type="submit" className="primary lg" disabled={!renaming.value.trim() || savingFavorite !== null}>保存</button>
     </form>, () => setRenaming(undefined))}
-    {modal(previewDialog,previewRange ? `${timecode(previewRange.start, true)} — ${timecode(previewRange.end, true)}` : '选段预览',previewRange && <video key={previewRange.url} className="range-preview-video" src={previewRange.url} playsInline autoPlay muted controls onError={() => setError('选段预览不可用')}/>,() => setPreviewRange(null))}
+    {modal(previewDialog,previewRange ? `${timecode(previewRange.start, true)} — ${timecode(previewRange.end, true)}` : '选段预览',previewRange && (
+      previewError ? <div className="preview-failure" role="alert"><p>{previewError}</p>
+        <button type="button" className="primary lg" onClick={() => { setPreviewError(''); setPreviewAttempt(value => value + 1); }}>重试预览</button>
+      </div> : <video key={`${previewRange.url}/${previewAttempt}`} className="range-preview-video" src={previewRange.url}
+        playsInline autoPlay muted controls onError={event => setPreviewError(mediaFailure(event.currentTarget))}/>
+    ),() => { setPreviewRange(null); setPreviewError(''); })}
     {modal(settingsDialog,'设置',<>
       <div className="setting-row"><strong>液态玻璃</strong><button className="switch" role="switch" aria-checked={glass} aria-label="完整液态玻璃" onClick={() => setGlass(!glass)}><span/></button></div>
       <div className="setting-row"><strong>背景配色</strong><button className="background-palette lg" aria-label={`切换背景配色，当前为${flowPalettes[palette].name}`} onClick={() => setPalette((palette + 1) % flowPalettes.length)}><span className={`palette-swatch palette-${palette}`}/><span>{flowPalettes[palette].name}</span></button></div>
-      <div className="setting-row"><strong>动态背景</strong><button className="switch" role="switch" aria-checked={!backgroundPaused} aria-label="动态背景" onClick={() => setBackgroundPaused(!backgroundPaused)}><span/></button></div>
       <div className="setting-row"><strong>快捷键</strong><IconButton label="查看快捷键" onClick={() => { settingsDialog.current?.close(); helpDialog.current?.showModal(); }}><CircleHelp size={18}/></IconButton></div>
     </>)}
     {modal(helpDialog,'快捷键',<div className="shortcut-list">{[['Space','播放 / 暂停'],['← / →','前后移动一秒'],['手柄 + ← / →','入点 / 出点移动一帧'],['手柄 + Shift + ← / →','入点 / 出点移动十帧'],['Tab','在控件之间导航'],['Esc','关闭当前窗口']].map(([key,text]) => <div key={key}><span>{text}</span><kbd>{key}</kbd></div>)}</div>)}

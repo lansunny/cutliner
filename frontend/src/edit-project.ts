@@ -1,20 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EditTransport } from './ag-ui-stream';
 import type { Media, StoryboardShot } from './studio-types';
 import type { EditTimeline } from './video-timeline-state';
+import { connectionFailure, readStudioJson } from './studio-response';
 
 export type EditDraft = { prompt: string; max_seconds: number | null; shots: StoryboardShot[]; sequence?: EditTimeline | null };
 export type EditProject = {
   id: string; media_id: string; revision: number; event_seq: number;
+  name: string; goal: string; context_revision: number;
+  last_query_run?: string | null; session_seq?: number;
   draft: EditDraft; issues: string[];
   checks: Record<string, 'pending' | 'manual' | 'agent'>;
   run: null | { id: string; status: string; message: string; requires_cloud: boolean; mode: string };
   work: Record<string, { retrieval_id: string | null; message: string; status: string }>;
   delivery: null | { media: Media; revision: number; review_status: string };
 };
+export type ProjectSummary = Pick<EditProject, 'id' | 'media_id' | 'name' | 'goal'> & { is_default: boolean; updated_at?: number | null };
+export type EditBinding = {
+  state: 'unresolved' | 'project' | 'bound' | 'ambiguous';
+  targets: string[];
+  revision?: number;
+};
+export type EditExecution = 'committed' | 'pending' | 'no_edit' | 'answer';
+export type SessionTurn = { id: string; seq: number; instruction: string; run_id: string | null; reply?: string;
+  model_reply?: string | null; receipt?: string | null; task_id?: string | null;
+  binding?: EditBinding; execution_status?: EditExecution;
+  status: string; suggestion?: { goal: string }; attachments?: { label: string; url: string; filename: string }[] };
+export type SessionPage = { session_id: string; turns: SessionTurn[]; next_before: number | null };
+export type ProjectMemory = { id: string; label: string; value: string; kind: 'decision' | 'constraint' | 'preference' };
 export type ProjectEvent = {
   seq: number; project_id: string; shot_id: string | null; run_id: string | null; message: string; type: string; revision: number;
-  payload?: { tools?: string[]; view?: WorkspaceView; step?: string };
+  archive_ids?: string[];
+  payload?: { tools?: string[]; view?: WorkspaceView; step?: string; retrieval_id?: string } & Partial<EditBinding>;
 };
 export type WorkspaceView = {
   monitor?: 'source' | 'sequence' | 'delivery' | 'fine_tune'; shot_id?: string; clip_ids?: string[];
@@ -40,6 +57,7 @@ export function useEditProjects(token: string | undefined, mediaId: string, watc
   const pending = useRef(new Map<string, Change[]>());
   const tails = useRef(new Map<string, Promise<unknown>>());
   const opening = useRef(new Map<string, Promise<EditProject>>());
+  const selection = useRef(new Map<string, string>());
   const [, setVersion] = useState(0);
   const [events, setEvents] = useState<{ project: string; items: ProjectEvent[] }>({ project: '', items: [] });
   const [transport, setTransport] = useState<{ project: string; mode: EditTransport }>();
@@ -47,37 +65,66 @@ export function useEditProjects(token: string | undefined, mediaId: string, watc
   tokenRef.current = token;
   const refresh = () => setVersion(value => value + 1);
 
-  async function request<T>(url: string, body?: unknown): Promise<T> {
-    const res = await fetch(url, { method: body === undefined ? 'GET' : 'POST',
-      headers: { 'X-Studio-Token': tokenRef.current || '', 'Content-Type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(7000) });
-    const value = await res.json();
-    if (!res.ok) throw Object.assign(new Error(value.error || '剪辑服务暂不可用'), { status: res.status });
-    return value;
-  }
+  const request = useCallback(async <T,>(url: string, body?: unknown): Promise<T> => {
+    let res: Response;
+    try {
+      res = await fetch(url, { method: body === undefined ? 'GET' : 'POST',
+        headers: { 'X-Studio-Token': tokenRef.current || '', 'Content-Type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(7000) });
+    } catch (error) {
+      throw new Error(connectionFailure(error, body !== undefined));
+    }
+    return readStudioJson<T>(res);
+  }, []);
 
   function ingest(p: EditProject) {
     if (!openedAt.current.has(p.id)) openedAt.current.set(p.id, p.event_seq);
-    const previous = data.current.get(p.media_id);
-    if (!previous || p.id !== previous.id || p.event_seq > previous.event_seq ||
+    const previous = data.current.get(p.id);
+    if (!previous || p.event_seq > previous.event_seq ||
         (p.event_seq === previous.event_seq && p.delivery?.media.id !== previous.delivery?.media.id)) {
-      data.current.set(p.media_id, p); refresh();
+      data.current.set(p.id, p); refresh();
     }
-    return data.current.get(p.media_id)!;
+    return data.current.get(p.id)!;
+  }
+
+  function select(project: EditProject) {
+    selection.current.set(project.media_id, project.id);
+    try { localStorage.setItem(`cutliner.project.${project.media_id}`, project.id); } catch { /* Workspace remains usable. */ }
+    const current = ingest(project);
+    refresh();
+    return current;
+  }
+
+  function switchTo(media: string, id: string, accept: (value: EditProject) => boolean = () => true) {
+    return request<EditProject>(`/api/edit-projects/${id}`).then(value => {
+      if (media && value.media_id !== media) throw new Error('项目不属于当前素材');
+      return accept(value) ? select(value) : value;
+    });
+  }
+
+  function create(media: string, name: string, goal: string) {
+    return request<EditProject>('/api/edit-projects', {
+      create: true, media_id: media, name, goal, request_id: crypto.randomUUID(),
+    }).then(select);
   }
 
   function open(id: string, legacy: EditDraft) {
-    const cached = data.current.get(id);
+    const cached = data.current.get(selection.current.get(id) || '');
     if (cached) return Promise.resolve(cached);
     const inflight = opening.current.get(id);
     if (inflight) return inflight;
-    const work = request<EditProject>('/api/edit-projects', { media_id: id, legacy_draft: legacy })
-      .then(ingest).finally(() => opening.current.delete(id));
+    let restored: string | null = null;
+    try { restored = localStorage.getItem(`cutliner.project.${id}`); } catch { /* Optional preference. */ }
+    const loadDefault = () => request<EditProject>('/api/edit-projects', { media_id: id, legacy_draft: legacy }).then(select);
+    const work = (restored && /^[a-f0-9]{32}$/.test(restored) ? switchTo(id, restored).catch(loadDefault) : loadDefault())
+      .finally(() => opening.current.delete(id));
     opening.current.set(id, work);
     return work;
   }
 
-  function edit(id: string, change: Change) {
+  function edit(media: string, change: Change, details?: { split: { parent: string; child: string } }) {
+    const id = selection.current.get(media);
+    if (!id) return;
     const list = pending.current.get(id) ?? [];
     list.push(change); pending.current.set(id, list); refresh();
     const previous = tails.current.get(id) || Promise.resolve();
@@ -88,7 +135,7 @@ export function useEditProjects(token: string | undefined, mediaId: string, watc
         const draft = change(p.draft);
         if (draft === p.draft) return;
         ingest(await request<EditProject>(`/api/edit-projects/${p.id}/commands`, {
-          op: 'set_draft', draft, expected_revision: p.revision, request_id: crypto.randomUUID(),
+          op: 'set_draft', draft, expected_revision: p.revision, request_id: crypto.randomUUID(), ...details,
         }));
       } catch (error) {
         report((error as Error).message);
@@ -100,7 +147,9 @@ export function useEditProjects(token: string | undefined, mediaId: string, watc
     tails.current.set(id, work);
   }
 
-  async function action(id: string, route: string, fields: Record<string, unknown>, approvedRevision?: number) {
+  async function action(media: string, route: string, fields: Record<string, unknown>, approvedRevision?: number) {
+    const id = selection.current.get(media);
+    if (!id) throw new Error('剪辑项目正在加载');
     await tails.current.get(id);
     const p = data.current.get(id);
     if (!p) throw new Error('剪辑项目正在加载');
@@ -117,8 +166,9 @@ export function useEditProjects(token: string | undefined, mediaId: string, watc
     }
   }
 
-  const project = data.current.get(mediaId);
-  const draft = project && (pending.current.get(mediaId) ?? []).reduce((d, change) => change(d), project.draft);
+  const projectId = selection.current.get(mediaId) || '';
+  const project = data.current.get(projectId);
+  const draft = project && (pending.current.get(projectId) ?? []).reduce((d, change) => change(d), project.draft);
   const view = events.project === project?.id ? events.items : [];
 
   useEffect(() => {
@@ -184,5 +234,37 @@ export function useEditProjects(token: string | undefined, mediaId: string, watc
 
   return { project, draft, open, edit, action, events: view, openedAt: project ? openedAt.current.get(project.id) : undefined,
     transport: transport?.project === project?.id ? transport?.mode : undefined,
-    saving: Boolean(pending.current.get(mediaId)?.length) };
+    saving: Boolean(pending.current.get(projectId)?.length), request, create, switchTo };
+}
+
+export function useProjectConversation(token: string | undefined, project: EditProject | undefined, report: (error: string) => void) {
+  const id = project?.id;
+  const [page, setPage] = useState<SessionPage>();
+  const fetchPage = async (projectId: string, signal?: AbortSignal, before?: number) => {
+    const path = `/api/edit-projects/${projectId}/session${before ? `?before=${before}` : ''}`;
+    return readStudioJson<SessionPage>(await fetch(path, { headers: { 'X-Studio-Token': token || '' }, signal }));
+  };
+  useEffect(() => {
+    if (!id || !token) return;
+    const abort = new AbortController();
+    void fetchPage(id, abort.signal).then(fresh => {
+      if (abort.signal.aborted || fresh.session_id !== id) return;
+      setPage(old => old?.session_id === id && old.turns[0]?.seq < fresh.turns[0]?.seq
+        ? { ...fresh, turns: [...old.turns.filter(t => t.seq < fresh.turns[0].seq), ...fresh.turns], next_before: old.next_before }
+        : fresh);
+    }).catch(e => { if (!abort.signal.aborted) report((e as Error).message); });
+    return () => abort.abort();
+    // Fetch at turn boundaries, not on every progress event.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, id, project?.session_seq]);
+  const current = page?.session_id === id ? page : undefined;
+  async function loadOlder() {
+    if (!id || !current?.next_before) return;
+    try {
+      const older = await fetchPage(id, undefined, current.next_before);
+      setPage(old => old?.session_id === id && old.next_before === current.next_before
+        ? { ...older, turns: [...older.turns, ...old.turns] } : old);
+    } catch (e) { report((e as Error).message); }
+  }
+  return { turns: current?.turns ?? [], loadOlder: current?.next_before ? loadOlder : undefined };
 }
