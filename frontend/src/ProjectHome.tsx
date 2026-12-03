@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Clapperboard, Film, FolderOpen, LoaderCircle, Plus, Upload, WifiOff, X } from 'lucide-react';
+import HomeCamera from './HomeCamera';
 import type { ProjectSummary } from './edit-project';
 import type { Media } from './studio-types';
 import { readLastProject } from './studio-location';
@@ -32,26 +33,6 @@ function Cover({ media }: { media?: Media }) {
   </div>;
 }
 
-function Hello({ animate }: { animate: boolean }) {
-  const id = useId();
-  return <svg className={`home-hello${animate ? ' hello-draw' : ''}`} viewBox="0 0 318 130" fill="none" role="img" aria-label="Hello">
-    <defs>
-      <linearGradient id={`${id}-ink`} gradientUnits="userSpaceOnUse" x1="11" y1="73" x2="344" y2="48" spreadMethod="repeat">
-        <stop offset="0" stopColor="#b55255"/><stop offset=".16" stopColor="#c36d42"/>
-        <stop offset=".33" stopColor="#ab801e"/><stop offset=".51" stopColor="#358475"/>
-        <stop offset=".69" stopColor="#417db1"/><stop offset=".87" stopColor="#7860a4"/>
-        <stop offset="1" stopColor="#b55255"/>
-      </linearGradient>
-      <mask id={`${id}-stroke`} maskUnits="userSpaceOnUse" x="0" y="0" width="318" height="130">
-        <path className="hello-stroke" pathLength="1" d="M11 105 C28 104 44 76 56 42 C67 12 56 5 47 20 C33 42 23 81 20 113 C29 95 45 80 64 79 L81 77 C88 52 97 25 107 18 C119 9 109 39 100 56 C91 74 79 100 83 109 C87 120 104 101 116 96 C131 96 143 83 134 76 C123 68 112 86 116 101 C122 119 139 112 150 100 C165 82 183 49 185 29 C187 15 179 14 173 25 C163 43 150 75 151 96 C152 115 170 113 186 97 C203 79 217 46 218 27 C219 14 211 14 205 25 C195 44 184 77 185 97 C185 115 202 114 215 100 C226 87 234 74 247 76 C262 75 263 95 252 108 C243 118 226 113 226 99 C225 87 235 73 244 79 C251 85 250 93 264 91 C281 89 296 79 306 70"/>
-      </mask>
-    </defs>
-    <g mask={`url(#${id}-stroke)`}>
-      <rect className="hello-spectrum" x="0" width="470" height="130" fill={`url(#${id}-ink)`}/>
-    </g>
-  </svg>;
-}
-
 function ProjectTile({ project, origin, usable, continuing, onOpen }: {
   project: ProjectSummary; origin?: Media; usable: boolean; continuing?: boolean;
   onOpen: (project: ProjectSummary) => void;
@@ -70,7 +51,7 @@ function ProjectTile({ project, origin, usable, continuing, onOpen }: {
   </button>;
 }
 
-export default function ProjectHome({ active, animate, token, offline, media, collaborative,
+export default function ProjectHome({ active, token, offline, media, collaborative,
   request, onOpen, onCreate, onImport, onRetry, onEditor }: Props) {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [catalog, setCatalog] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -111,15 +92,30 @@ export default function ProjectHome({ active, animate, token, offline, media, co
 
   return <div className="project-home" hidden={!active}>
     <header className="topbar home-topbar">
-      <div className="home-container"><span className="wordmark">cutliner<span className="wordmark-dot"/></span></div>
+      <div className="home-container home-navigation">
+        <span className="wordmark">cutliner<span className="wordmark-dot"/></span>
+        <nav aria-label="项目操作">
+          <a className="home-action cl-control cl-quiet" href="#home-projects-title"><FolderOpen aria-hidden="true"/>最近项目</a>
+          <button className="home-action cl-control cl-secondary" type="button" onClick={onImport}><Upload aria-hidden="true"/>导入素材</button>
+          <button className="home-action cl-control cl-primary" type="button" onClick={newProject}><Plus aria-hidden="true"/>新建项目</button>
+        </nav>
+      </div>
     </header>
     <main id="project-home" className="home-main" aria-label="项目首页">
-      <section className="home-intro" aria-label="开始剪辑">
-        <p className="home-eyebrow">原片到成片</p>
-        <Hello animate={animate}/>
-        <div className="home-actions">
-          <button className="home-action cl-control cl-primary" type="button" onClick={newProject}><Plus aria-hidden="true"/>新建项目</button>
-          <button className="home-action cl-control cl-secondary" type="button" onClick={onImport}><Upload aria-hidden="true"/>导入素材</button>
+      <section className="home-intro home-camera-hero" aria-label="开始剪辑">
+        <div className="home-brand">
+          <p className="home-eyebrow">原片到成片</p>
+          <h1>CUTLINER</h1>
+        </div>
+        <HomeCamera active={active}/>
+        <div className="home-intro-description">
+          <h2>智能剪辑工作室</h2>
+          <p>检索 · 编排 · 剪辑</p>
+          {resume && usable && <button className="home-hero-resume" aria-label="继续上次编辑" type="button" onClick={() => onOpen(resume)}>
+            <Cover media={media.find(item => item.id === resume.media_id)}/>
+            <span><strong>{resume.name}</strong><small>继续编辑</small></span>
+            <ArrowRight size={16} aria-hidden="true"/>
+          </button>}
         </div>
       </section>
       {(offline || catalog === 'error') && <div className="home-status" role="alert">
@@ -128,7 +124,7 @@ export default function ProjectHome({ active, animate, token, offline, media, co
       </div>}
       {!offline && (!token || catalog === 'loading') && <p className="home-status" role="status"><LoaderCircle className="spin" size={17}/>正在读取项目</p>}
       <section className="home-recent" aria-labelledby="home-projects-title">
-        <h1 id="home-projects-title">最近项目</h1>
+        <h2 id="home-projects-title">最近项目</h2>
         {recent.length > 0 ? <div className="home-project-grid">{recent.map(project =>
           <ProjectTile key={project.id} project={project} origin={media.find(item => item.id === project.media_id)}
             usable={usable} continuing={project.id === resume?.id} onOpen={onOpen}/>)}</div>

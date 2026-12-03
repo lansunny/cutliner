@@ -15,9 +15,9 @@
 
 ## Workspace and people index
 
-| Project home | Editing workspace |
-| :---: | :---: |
-| [![Cutliner project home with create, import, and resume actions](docs/assets/workspace-home.webp)](docs/assets/workspace-home.webp) | [![Cutliner editing workspace with people, preview, and the multitrack timeline](docs/assets/workspace-people.webp)](docs/assets/workspace-people.webp) |
+<img src="docs/assets/workspace-home.webp" alt="The updated Cutliner camera homepage with create, import, and resume actions" width="100%">
+
+<img src="docs/assets/workspace-people.webp" alt="The Cutliner editing workspace with people, preview, and a multitrack timeline" width="100%">
 
 | Feature | How it works |
 | :--- | :--- |
@@ -26,13 +26,11 @@
 | **Edit with the agent** | Agent tools and manual edits work on the same versioned timeline. Conflicting edits are not silently overwritten, and export still requires confirmation. |
 | **Local UI and indexing** | Home and workspace share a bundled Chinese font and consistent controls. People indexing supports CPU and optional GPU modes. |
 
-### Face detection and tracking demo
+### Munich face detection and tracking
 
-[![Watch the Cutliner face-box and tracking demo](docs/assets/people-detection.webp)](docs/assets/people-detection.mp4)
+<img src="docs/assets/munich-people-tracking.gif" alt="Full Munich demo showing detected face boxes, anonymous IDs, and shot cuts" width="100%">
 
-[Watch MP4](docs/assets/people-detection.mp4) · [People indexing](docs/person-index.md) · [Optional GPU setup](docs/person-index-gpu.md)
-
-The boxes come from Cutliner's YuNet detections and SFace in-video grouping. Overlay positions are interpolated between samples for playback, not inferred on every frame. Source: [Tears of Steel](https://mango.blender.org/about/), © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Excerpt trimmed, muted, and annotated.
+The full 26-second demo is shown inline as a GIF. Boxes come from the existing detection and tracking run; IDs are local to the video, not names. [People indexing](docs/person-index.md) · [GPU setup](docs/person-index-gpu.md)
 
 ## Munich demo
 
@@ -80,6 +78,16 @@ The boxes come from Cutliner's YuNet detections and SFace in-video grouping. Ove
 <a href="docs/assets/editing-flow.en.svg"><img src="docs/assets/editing-flow.en.svg" alt="MAF tool actions and manual edits commit to one versioned timeline; AG-UI streams updates and user approval gates FFmpeg rendering" width="100%"></a>
 
 **A batch of edits commits as a unit or is rejected.** Automated assembly searches, selects, and checks one shot at a time against the latest project state. The agent can check export readiness; rendering starts after the user confirms the current revision.
+
+### People indexing, project memory, and tool controls
+
+<img src="docs/assets/new-systems.en.svg" alt="Three new Cutliner data flows: people indexing, project memory, and tool controls" width="100%">
+
+| Module | Data flow and behavior | Source |
+| :--- | :--- | :--- |
+| **Whole-video people index** | Segment shots and sample frames. YuNet finds faces; SFace provides matching features. Tracks are built within shots and grouped across shots. Screen time uses the union of visible ranges; co-appearances can belong to multiple people. Sub-three-second ranges are hidden only in the details list. CPU is the default; CUDA is an optional separate entry point. | [Index and clustering](mini_agent/video/person_index.py) · [GPU path](mini_agent/video/person_index_gpu.py) · [People panel](frontend/src/PeoplePanel.tsx) |
+| **Project sessions, clip archive, and wiki** | Project-scoped turns and tasks let editing resume with context. Committed edits and clip evidence are searchable by action or revision. The project wiki summarizes the history without replacing the source events. | [Sessions](studio_sessions.py) · [Clip archive](studio_clip_archive.py) · [Wiki](studio_wiki.py) |
+| **Tool gateway and recovery** | The gateway binds requests to the active project, source, and candidates; writes check the expected revision. AG-UI sends events to the editor. Jobs support cancellation and restart recovery, a circuit breaker handles dependency failures, and export remains a confirmed action. | [Tool gateway](studio_tool_gateway.py) · [AG-UI events](studio_agui.py) · [Resilience](mini_agent/video/provider_resilience.py) |
 
 ### Source guide
 

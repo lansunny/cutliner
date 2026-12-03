@@ -15,9 +15,9 @@
 
 ## 新版工作台与人物索引
 
-| 项目首页 | 剪辑工作台 |
-| :---: | :---: |
-| [![Cutliner 项目首页：新建、导入和继续编辑](docs/assets/workspace-home.webp)](docs/assets/workspace-home.webp) | [![Cutliner 工作台：人物面板、视频预览与多轨时间线](docs/assets/workspace-people.webp)](docs/assets/workspace-people.webp) |
+<img src="docs/assets/workspace-home.webp" alt="新版 Cutliner 相机首页，提供新建、导入和继续编辑" width="100%">
+
+<img src="docs/assets/workspace-people.webp" alt="剪辑工作台，显示人物面板、预览与多轨时间线" width="100%">
 
 | 能力 | 怎么用 |
 | :--- | :--- |
@@ -26,13 +26,11 @@
 | **人机协同** | Agent 工具和手动编辑写入同一条版本化时间线；有版本冲突时不静默覆盖，导出仍需确认。 |
 | **本地与窄屏** | 首页和剪辑工作台采用同一套本地中文字体与按钮层级；人物索引支持 CPU 与可选 GPU 模式。 |
 
-### 实拍人物检测框
+### 《慕尼黑》人脸检测与跟踪
 
-[![点开观看 Cutliner 人脸检测与跟踪演示](docs/assets/people-detection.webp)](docs/assets/people-detection.mp4)
+<img src="docs/assets/munich-people-tracking.gif" alt="《慕尼黑》完整人脸检测演示：真实检测框、人物编号和镜头切换" width="100%">
 
-[观看 MP4](docs/assets/people-detection.mp4) · [人物索引](docs/person-index.md) · [GPU 可选配置](docs/person-index-gpu.md)
-
-检测框来自 Cutliner 的 YuNet 检测和 SFace 片内聚类，展示用的框在相邻检测帧间插值，不代表模型逐帧推理。素材：[Tears of Steel](https://mango.blender.org/about/)，© Blender Foundation，采用 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)；演示截取原片、静音并叠加检测结果。
+直接展示原 26 秒演示的完整转码。人脸框来自已有检测与跟踪结果；片内编号不是人物姓名。 [人物索引](docs/person-index.md) · [GPU 配置](docs/person-index-gpu.md)
 
 ## 《慕尼黑》实机演示
 
@@ -80,6 +78,16 @@
 <a href="docs/assets/editing-flow.zh.svg"><img src="docs/assets/editing-flow.zh.svg" alt="MAF 校验的工具操作与人工操作提交到同一条版本化时间线；AG-UI 实时回传，用户确认后由 FFmpeg 渲染" width="100%"></a>
 
 **批量写入一起成功或一起拒绝。** 自动初剪逐镜检索、选片与复核，每处理一镜都重新检查项目。Agent 可以检查导出是否就绪，正式渲染由用户确认当前版本后启动。
+
+### 人物索引、项目会话与工具护栏
+
+<img src="docs/assets/new-systems.zh.svg" alt="Cutliner 新增架构：人物索引、项目会话与工具护栏三条数据流" width="100%">
+
+| 模块 | 数据流与行为 | 源码 |
+| :--- | :--- | :--- |
+| **全片人物索引** | 对原片分镜并按时间采样。YuNet 找脸，SFace 提取用于匹配的特征；镜头内跟踪、镜头间按相似度合并。用露脸区间并集计算全片占比。UI 可把同一片段归给多人；少于 3 秒只从详情隐藏。默认 CPU，CUDA 索引是独立可选入口。 | [索引与聚类](mini_agent/video/person_index.py) · [GPU 路径](mini_agent/video/person_index_gpu.py) · [人物面板](frontend/src/PeoplePanel.tsx) |
+| **项目级会话、片段档案和 Wiki** | 按项目保存交互与任务，可恢复编辑上下文。已提交的剪辑事件及片段证据进入档案，可按操作或版本回看；Wiki 用于摘要和回查，不替代原始事件。 | [会话](studio_sessions.py) · [档案](studio_clip_archive.py) · [Wiki](studio_wiki.py) |
+| **工具网关与任务恢复** | 网关绑定当前项目、素材和候选，写入校验预期版本。事件通过 AG-UI 返回工作台；任务支持取消和重启恢复，模型服务异常由熔断控制，导出仍需人工确认。 | [工具网关](studio_tool_gateway.py) · [状态事件](studio_agui.py) · [容错](mini_agent/video/provider_resilience.py) |
 
 ### 源码导览
 

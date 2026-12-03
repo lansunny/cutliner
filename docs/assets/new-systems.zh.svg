@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 475" role="img" aria-labelledby="title">
+<title id="title">Cutliner 新增架构</title>
+<defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#eefafb"/><stop offset="1" stop-color="#edf2fb"/></linearGradient><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M1 1l5 3-5 3" fill="none" stroke="#527f9b" stroke-width="1.4"/></marker></defs>
+<rect x="1" y="1" width="1118" height="473" rx="24" fill="url(#bg)" stroke="#c1dae8"/>
+<g font-family="Noto Sans SC, Microsoft YaHei, PingFang SC, sans-serif">
+<text x="28" y="39" fill="#183747" font-size="24" font-weight="700">Cutliner 新增架构</text>
+<rect x="22" y="59" width="1076" height="120" rx="15" fill="#ffffff" fill-opacity=".76" stroke="#c9e0eb"/>
+<text x="40" y="92" fill="#28608a" font-size="13" font-weight="700">01</text>
+<text x="72" y="92" fill="#183747" font-size="19" font-weight="700">人物索引</text>
+<text x="413" y="92" fill="#4e697b" font-size="14" font-weight="500">原片到可回跳片段</text>
+<rect x="40" y="108" width="238" height="55" rx="9" fill="#edf7fa" stroke="#c7dce7"/>
+<text x="51" y="130" fill="#183747" font-size="15" font-weight="700">镜头与采样</text>
+<text x="51" y="150" fill="#456478" font-size="13" font-weight="500">HSV 边界 / 时间采样</text>
+<path d="M282 136h16" stroke="#527f9b" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="303" y="108" width="238" height="55" rx="9" fill="#edf7fa" stroke="#c7dce7"/>
+<text x="314" y="130" fill="#183747" font-size="15" font-weight="700">检测与跟踪</text>
+<text x="314" y="150" fill="#456478" font-size="13" font-weight="500">YuNet 框 / SFace 向量</text>
+<path d="M545 136h16" stroke="#527f9b" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="566" y="108" width="238" height="55" rx="9" fill="#edf7fa" stroke="#c7dce7"/>
+<text x="577" y="130" fill="#183747" font-size="15" font-weight="700">跨镜头聚类</text>
+<text x="577" y="150" fill="#456478" font-size="13" font-weight="500">片内编号 / 区间并集</text>
+<path d="M808 136h16" stroke="#527f9b" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="829" y="108" width="238" height="55" rx="9" fill="#edf7fa" stroke="#c7dce7"/>
+<text x="840" y="130" fill="#183747" font-size="15" font-weight="700">人物检索</text>
+<text x="840" y="150" fill="#456478" font-size="13" font-weight="500">露脸占比 / 片段回跳</text>
+<rect x="22" y="192" width="1076" height="120" rx="15" fill="#ffffff" fill-opacity=".76" stroke="#c9e0eb"/>
+<text x="40" y="225" fill="#28608a" font-size="13" font-weight="700">02</text>
+<text x="72" y="225" fill="#183747" font-size="19" font-weight="700">项目会话</text>
+<text x="413" y="225" fill="#4e697b" font-size="14" font-weight="500">剪辑决策可继续、可追溯</text>
+<rect x="40" y="241" width="238" height="55" rx="9" fill="#f2f5fd" stroke="#c7dce7"/>
+<text x="51" y="263" fill="#183747" font-size="15" font-weight="700">用户指令</text>
+<text x="51" y="283" fill="#456478" font-size="13" font-weight="500">按项目保存消息与任务</text>
+<path d="M282 269h16" stroke="#527f9b" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="303" y="241" width="238" height="55" rx="9" fill="#f2f5fd" stroke="#c7dce7"/>
+<text x="314" y="263" fill="#183747" font-size="15" font-weight="700">上下文组装</text>
+<text x="314" y="283" fill="#456478" font-size="13" font-weight="500">当前项目 / 持久化会话</text>
+<path d="M545 269h16" stroke="#527f9b" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="566" y="241" width="238" height="55" rx="9" fill="#f2f5fd" stroke="#c7dce7"/>
+<text x="577" y="263" fill="#183747" font-size="15" font-weight="700">提交与归档</text>
+<text x="577" y="283" fill="#456478" font-size="13" font-weight="500">素材证据 / 操作 / 版本</text>
+<path d="M808 269h16" stroke="#527f9b" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="829" y="241" width="238" height="55" rx="9" fill="#f2f5fd" stroke="#c7dce7"/>
+<text x="840" y="263" fill="#183747" font-size="15" font-weight="700">恢复与回查</text>
+<text x="840" y="283" fill="#456478" font-size="13" font-weight="500">继续任务 / 片段档案 / Wiki</text>
+<rect x="22" y="325" width="1076" height="120" rx="15" fill="#ffffff" fill-opacity=".76" stroke="#c9e0eb"/>
+<text x="40" y="358" fill="#28608a" font-size="13" font-weight="700">03</text>
+<text x="72" y="358" fill="#183747" font-size="19" font-weight="700">工具与运行护栏</text>
+<text x="413" y="358" fill="#4e697b" font-size="14" font-weight="500">协作不覆盖，异常可恢复</text>
+<rect x="40" y="374" width="238" height="55" rx="9" fill="#f2f8f7" stroke="#c7dce7"/>
+<text x="51" y="396" fill="#183747" font-size="15" font-weight="700">工具请求</text>
+<text x="51" y="416" fill="#456478" font-size="13" font-weight="500">读取 / 写入分开</text>
+<path d="M282 402h16" stroke="#527f9b" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="303" y="374" width="238" height="55" rx="9" fill="#f2f8f7" stroke="#c7dce7"/>
+<text x="314" y="396" fill="#183747" font-size="15" font-weight="700">网关检查</text>
+<text x="314" y="416" fill="#456478" font-size="13" font-weight="500">当前素材 / 候选 / 版本</text>
+<path d="M545 402h16" stroke="#527f9b" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="566" y="374" width="238" height="55" rx="9" fill="#f2f8f7" stroke="#c7dce7"/>
+<text x="577" y="396" fill="#183747" font-size="15" font-weight="700">版本化时间线</text>
+<text x="577" y="416" fill="#456478" font-size="13" font-weight="500">提交事件 / 反馈 AG-UI</text>
+<path d="M808 402h16" stroke="#527f9b" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="829" y="374" width="238" height="55" rx="9" fill="#f2f8f7" stroke="#c7dce7"/>
+<text x="840" y="396" fill="#183747" font-size="15" font-weight="700">任务控制</text>
+<text x="840" y="416" fill="#456478" font-size="13" font-weight="500">取消 / 超时 / 服务熔断</text>
+</g></svg>
