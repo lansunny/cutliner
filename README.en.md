@@ -10,8 +10,29 @@
 </p>
 
 <p align="center">
-  <a href="#munich-demo">Demo</a> · <a href="#highlights">Highlights</a> · <a href="#architecture-and-source">Architecture &amp; source</a> · <a href="#quick-start">Quick start</a>
+  <a href="#workspace-and-people-index">What's new</a> · <a href="#munich-demo">Demo</a> · <a href="#highlights">Highlights</a> · <a href="#architecture-and-source">Architecture &amp; source</a> · <a href="#quick-start">Quick start</a>
 </p>
+
+## Workspace and people index
+
+| Project home | Editing workspace |
+| :---: | :---: |
+| [![Cutliner project home with create, import, and resume actions](docs/assets/workspace-home.webp)](docs/assets/workspace-home.webp) | [![Cutliner editing workspace with people, preview, and the multitrack timeline](docs/assets/workspace-people.webp)](docs/assets/workspace-people.webp) |
+
+| Feature | How it works |
+| :--- | :--- |
+| **Find clips by person** | Open **People**, analyze the whole video, and select a face to find its appearances. People have anonymous IDs within each video, and the same moment can belong to more than one person. Clips under three seconds are hidden in the person view but still count toward screen time. |
+| **Keep editing context** | Resume through project sessions and revisit reusable evidence and decisions in the clip archive and project wiki. |
+| **Edit with the agent** | Agent tools and manual edits work on the same versioned timeline. Conflicting edits are not silently overwritten, and export still requires confirmation. |
+| **Local UI and indexing** | Home and workspace share a bundled Chinese font and consistent controls. People indexing supports CPU and optional GPU modes. |
+
+### Face detection and tracking demo
+
+[![Watch the Cutliner face-box and tracking demo](docs/assets/people-detection.webp)](docs/assets/people-detection.mp4)
+
+[Watch MP4](docs/assets/people-detection.mp4) · [People indexing](docs/person-index.md) · [Optional GPU setup](docs/person-index-gpu.md)
+
+The boxes come from Cutliner's YuNet detections and SFace in-video grouping. Overlay positions are interpolated between samples for playback, not inferred on every frame. Source: [Tears of Steel](https://mango.blender.org/about/), © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Excerpt trimmed, muted, and annotated.
 
 ## Munich demo
 

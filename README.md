@@ -10,8 +10,29 @@
 </p>
 
 <p align="center">
-  <a href="#慕尼黑实机演示">实机演示</a> · <a href="#功能亮点">功能亮点</a> · <a href="#架构与源码">架构与源码</a> · <a href="#快速开始">快速开始</a>
+  <a href="#新版工作台与人物索引">新版功能</a> · <a href="#慕尼黑实机演示">实机演示</a> · <a href="#功能亮点">功能亮点</a> · <a href="#架构与源码">架构与源码</a> · <a href="#快速开始">快速开始</a>
 </p>
+
+## 新版工作台与人物索引
+
+| 项目首页 | 剪辑工作台 |
+| :---: | :---: |
+| [![Cutliner 项目首页：新建、导入和继续编辑](docs/assets/workspace-home.webp)](docs/assets/workspace-home.webp) | [![Cutliner 工作台：人物面板、视频预览与多轨时间线](docs/assets/workspace-people.webp)](docs/assets/workspace-people.webp) |
+
+| 能力 | 怎么用 |
+| :--- | :--- |
+| **按人物找片段** | 在素材面板打开「人物」，分析整部影片，再点头像定位露脸片段。人物用片内匿名编号，同框可归多个人。默认按全片露脸占比筛选；少于 3 秒的片段不出现在详情里，但仍计入全片占比。 |
+| **保留剪辑上下文** | 用项目会话接着之前的剪辑任务，片段档案和项目 Wiki 保留可回查的素材与决策。 |
+| **人机协同** | Agent 工具和手动编辑写入同一条版本化时间线；有版本冲突时不静默覆盖，导出仍需确认。 |
+| **本地与窄屏** | 首页和剪辑工作台采用同一套本地中文字体与按钮层级；人物索引支持 CPU 与可选 GPU 模式。 |
+
+### 实拍人物检测框
+
+[![点开观看 Cutliner 人脸检测与跟踪演示](docs/assets/people-detection.webp)](docs/assets/people-detection.mp4)
+
+[观看 MP4](docs/assets/people-detection.mp4) · [人物索引](docs/person-index.md) · [GPU 可选配置](docs/person-index-gpu.md)
+
+检测框来自 Cutliner 的 YuNet 检测和 SFace 片内聚类，展示用的框在相邻检测帧间插值，不代表模型逐帧推理。素材：[Tears of Steel](https://mango.blender.org/about/)，© Blender Foundation，采用 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)；演示截取原片、静音并叠加检测结果。
 
 ## 《慕尼黑》实机演示
 
