@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="869" viewBox="0 0 880 869" role="img" aria-labelledby="title desc">
+<title id="title">人脸索引与片段定位</title>
+<desc id="desc">整片采样与切镜。YuNet 找脸，SFace 产出向量，镜头内跟踪与跨镜头归组，按匿名人物记录露脸区间。工作台点头像返回原片。</desc>
+<defs>
+ <linearGradient id="surface" x2="1" y2="1"><stop stop-color="#102136"/><stop offset="1" stop-color="#233c56"/></linearGradient>
+ <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+<path d="M24 0H0v24" fill="none" stroke="#90bcdc" stroke-opacity=".13"/></pattern>
+ <pattern id="cuts" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<path d="M0 0v9" stroke="#ffceaa" stroke-opacity=".38" stroke-width="2"/></pattern>
+ <marker id="blue" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto" viewBox="0 0 8 8">
+<path d="M0 0l8 4-8 4z" fill="#235e91"/></marker><marker id="teal" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto" viewBox="0 0 8 8">
+<path d="M0 0l8 4-8 4z" fill="#16766d"/></marker><marker id="purple" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto" viewBox="0 0 8 8">
+<path d="M0 0l8 4-8 4z" fill="#644291"/></marker><marker id="line" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto" viewBox="0 0 8 8">
+<path d="M0 0l8 4-8 4z" fill="#85a7c0"/></marker><marker id="amber" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto" viewBox="0 0 8 8">
+<path d="M0 0l8 4-8 4z" fill="#8b471c"/></marker>
+ <style>
+  text{font-family:system-ui,'Microsoft YaHei','PingFang SC',sans-serif;fill:#ecf6ff}
+  .title{font-size:43px;font-weight:760;letter-spacing:-.7px}
+  .label{font-size:23px;font-weight:710}.sub{font-size:19px;fill:#b6cee2}.tiny{font-size:16px;fill:#b6cee2}
+  .kicker{font:700 15px ui-monospace,Consolas,monospace;letter-spacing:1.1px;fill:#a3d3f8}.mono{font:17px ui-monospace,Consolas,monospace;fill:#a3d3f8}.accent{font-size:20px;font-weight:700;fill:#a3d3f8}
+  .green{font-size:20px;font-weight:700;fill:#9ae5d5}.purple{font-size:20px;font-weight:700;fill:#d6c3fc}.warning{font-size:17px;font-weight:650;fill:#ffceaa}.on{font-size:21px;font-weight:700;fill:#f3f9ff}
+ </style>
+</defs>
+<rect x="0" y="0" width="880" height="869" rx="26" fill="url(#surface)" stroke="none"/>
+<rect x="16" y="122" width="848" height="731" rx="11" fill="url(#grid)" stroke="none"/>
+<text x="34" y="43" class="kicker" text-anchor="start">02   /   PEOPLE INDEX</text>
+<text x="34" y="99" class="title" text-anchor="start">人脸索引与片段定位</text>
+<path d="M34 119L846 119" fill="none" stroke="#90afc5" stroke-width="1.6"/>
+<rect x="34" y="139" width="812" height="225" rx="12" fill="#1b344d" stroke="#446681"/>
+<text x="51" y="174" class="label" text-anchor="start">读取整片</text>
+<text x="51" y="200" class="sub" text-anchor="start">镜头边界 · 最高 4 fps</text>
+<text x="263" y="177" class="accent" text-anchor="start">YuNet</text>
+<text x="263" y="201" class="tiny" text-anchor="start">检测框与关键点</text>
+<text x="463" y="177" class="accent" text-anchor="start">SFace</text>
+<text x="463" y="201" class="tiny" text-anchor="start">对齐后提取向量</text>
+<text x="655" y="177" class="label" text-anchor="start">镜头内跟踪</text>
+<text x="655" y="201" class="tiny" text-anchor="start">IoU + 向量相似度</text>
+<text x="655" y="292" class="label" text-anchor="start">跨镜头归组</text>
+<text x="655" y="318" class="tiny" text-anchor="start">同镜同框互斥</text>
+<rect x="52" y="221" width="158" height="114" rx="7" fill="#274860" stroke="#4b7192"/>
+<path d="M64 326q33.18 -52.440000000000005 61.620000000000005 -29.64q26.860000000000003 -26.220000000000002 56.879999999999995 20.52" fill="none" stroke="#57758c" stroke-width="9"/>
+<circle cx="107.3" cy="268.88" r="19.380000000000003" fill="#9ab4c9" stroke="none"/>
+<circle cx="165.76" cy="272.3" r="14.82" fill="#698ba8" stroke="none"/>
+<rect x="78.86" y="240.38" width="53.720000000000006" height="59.28" rx="2" fill="none" stroke="#71d5bf"/>
+<rect x="145.22" y="251.78" width="41.08" height="47.879999999999995" rx="2" fill="none" stroke="#f5b56c"/>
+<rect x="263" y="222" width="129" height="112" rx="7" fill="#24435b" stroke="#4b7192"/>
+<path d="M275 325q27.09 -51.52 50.31 -29.12q21.930000000000003 -25.76 46.44 20.16" fill="none" stroke="#57758c" stroke-width="9"/>
+<circle cx="308.15" cy="269.04" r="19.040000000000003" fill="#9ab4c9" stroke="none"/>
+<circle cx="355.88" cy="272.4" r="14.56" fill="#698ba8" stroke="none"/>
+<rect x="284.93" y="241.04" width="43.86000000000001" height="58.24" rx="2" fill="none" stroke="#71d5bf"/>
+<path d="M271 273h112M328 228v99" fill="none" stroke="#b8dcdc" stroke-width="1.6" stroke-dasharray="4 5"/>
+<circle cx="301" cy="261" r="3" fill="#bdf6e5" stroke="none"/>
+<circle cx="332" cy="261" r="3" fill="#bdf6e5" stroke="none"/>
+<circle cx="317" cy="273" r="3" fill="#bdf6e5" stroke="none"/>
+<circle cx="305" cy="284" r="3" fill="#bdf6e5" stroke="none"/>
+<circle cx="331" cy="284" r="3" fill="#bdf6e5" stroke="none"/>
+<rect x="463" y="238" width="129" height="64" rx="7" fill="#27465e" stroke="#4e798e"/>
+<rect x="475" y="263.5" width="8" height="19" rx="2" fill="#7adcc8" stroke="none"/>
+<rect x="488" y="258" width="8" height="30" rx="2" fill="#a9cbf5" stroke="none"/>
+<rect x="501" y="262" width="8" height="22" rx="2" fill="#7adcc8" stroke="none"/>
+<rect x="514" y="254" width="8" height="38" rx="2" fill="#a9cbf5" stroke="none"/>
+<rect x="527" y="265.5" width="8" height="15" rx="2" fill="#7adcc8" stroke="none"/>
+<rect x="540" y="257" width="8" height="32" rx="2" fill="#a9cbf5" stroke="none"/>
+<rect x="553" y="260.5" width="8" height="25" rx="2" fill="#7adcc8" stroke="none"/>
+<rect x="566" y="255" width="8" height="36" rx="2" fill="#a9cbf5" stroke="none"/>
+<path d="M213 271h44" fill="none" stroke="#95b7d1" stroke-width="1.5" marker-end="url(#line)"/>
+<path d="M397 271h60" fill="none" stroke="#95b7d1" stroke-width="1.5" marker-end="url(#line)"/>
+<path d="M595 271h51" fill="none" stroke="#95b7d1" stroke-width="1.5" marker-end="url(#line)"/>
+<path d="M654 224h167" fill="none" stroke="#95b7d1" stroke-width="1.5"/>
+<path d="M654 331h167" fill="none" stroke="#95b7d1" stroke-width="1.5"/>
+<path d="M654 250h43m15 0h53m15 0h40M654 263h35m77 0h59" fill="none" stroke="#6dd5bd" stroke-width="5"/>
+<path d="M651 336v44" fill="none" stroke="#95b7d1" stroke-width="1.7" marker-end="url(#line)"/>
+<rect x="34" y="385" width="812" height="176" rx="12" fill="#142b42" stroke="#496e8b"/>
+<text x="52" y="420" class="label" text-anchor="start">露脸证据 · 示意</text>
+<text x="52" y="466" class="mono" text-anchor="start">A</text>
+<text x="52" y="505" class="mono" text-anchor="start">B</text>
+<text x="466" y="425" class="tiny" text-anchor="middle">切镜</text>
+<path d="M466 435v108" fill="none" stroke="#c0d5e8" stroke-width="1.6" stroke-dasharray="3 4"/>
+<path d="M89 459h717M89 498h717" fill="none" stroke="#6789a5" stroke-width="1.2"/>
+<rect x="112" y="449" width="147" height="22" rx="4" fill="#2b695f" stroke="#7be8cd"/>
+<path d="M117 453v14m137 -14v14" fill="none" stroke="#7be8cd" stroke-width="2"/>
+<rect x="331" y="449" width="63" height="22" rx="4" fill="#2b695f" stroke="#7be8cd"/>
+<path d="M336 453v14m53 -14v14" fill="none" stroke="#7be8cd" stroke-width="2"/>
+<rect x="491" y="449" width="147" height="22" rx="4" fill="#2b695f" stroke="#7be8cd"/>
+<path d="M496 453v14m137 -14v14" fill="none" stroke="#7be8cd" stroke-width="2"/>
+<rect x="710" y="449" width="25" height="22" rx="4" fill="#2b695f" stroke="#7be8cd"/>
+<path d="M715 453v14m15 -14v14" fill="none" stroke="#7be8cd" stroke-width="2"/>
+<rect x="185" y="487" width="159" height="22" rx="4" fill="#77502c" stroke="#ffbd78"/>
+<path d="M190 491v14m149 -14v14" fill="none" stroke="#ffbd78" stroke-width="2"/>
+<rect x="510" y="487" width="131" height="22" rx="4" fill="#77502c" stroke="#ffbd78"/>
+<path d="M515 491v14m121 -14v14" fill="none" stroke="#ffbd78" stroke-width="2"/>
+<path d="M90 527h700" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M90 527v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M110 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M130 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M150 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M170 527v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M190 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M210 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M230 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M250 527v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M270 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M290 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M310 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M330 527v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M350 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M370 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M390 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M410 527v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M430 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M450 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M470 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M490 527v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M510 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M530 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M550 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M570 527v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M590 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M610 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M630 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M650 527v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M670 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M690 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M710 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M730 527v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M750 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M770 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M790 527v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<text x="750" y="456" class="tiny" text-anchor="start">短露脸</text>
+<path d="M707 435h24v10" fill="none" stroke="#85a7c0" stroke-width="1.9" stroke-dasharray="4 3" marker-end="url(#line)"/>
+<text x="34" y="605" class="kicker" text-anchor="start">缓存与浏览</text>
+<path d="M34 614L846 614" fill="none" stroke="#648ba6" stroke-width="1.6"/>
+<rect x="34" y="632" width="812" height="176" rx="12" fill="#203a53" stroke="#557c9a"/>
+<text x="53" y="666" class="label" text-anchor="start">匿名 ID · 头像 · 露脸区间</text>
+<text x="53" y="698" class="sub" text-anchor="start">全片占比 = 区间并集 ÷ 片长</text>
+<text x="53" y="740" class="sub" text-anchor="start">默认 >3%，否则前 5 位</text>
+<text x="53" y="770" class="sub" text-anchor="start">详情 ≥3 秒，短区间仍计时</text>
+<path d="M532 651v138" fill="none" stroke="#668ba8" stroke-width="1.6"/>
+<text x="553" y="676" class="green" text-anchor="start">点头像 → 预览／定位原片</text>
+<rect x="552" y="705" width="265" height="74" rx="7" fill="#28485e" stroke="#5c829e"/>
+<path d="M567 727h231" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M567 727v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M588 727v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M609 727v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M630 727v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M651 727v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M672 727v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M693 727v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M714 727v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M735 727v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M756 727v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M777 727v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M798 727v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<rect x="592" y="747" width="75" height="19" rx="4" fill="#365e5d" stroke="#85ded2"/>
+<path d="M597 751v11m65 -11v11" fill="none" stroke="#85ded2" stroke-width="2"/>
+<path d="M633 726v54" fill="none" stroke="#e4f7fe" stroke-width="2"/>
+<text x="846" y="844" class="sub" text-anchor="end">本地 CPU 默认 · CUDA 可选 · 不存向量</text>
+</svg>

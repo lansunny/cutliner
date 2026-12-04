@@ -52,15 +52,25 @@
 
 <a href="docs/assets/cutliner-media-flow.zh.svg"><img src="docs/assets/cutliner-media-flow.zh.svg" alt="媒体流水线：画面、声画和对白生成带时间的候选；人物索引独立定位原片；Agent 与人工共用版本时间线，确认后由 FFmpeg 渲染" width="100%"></a>
 
-<a href="docs/assets/cutliner-agent-edit.zh.svg"><img src="docs/assets/cutliner-agent-edit.zh.svg" alt="Agent 执行：绑定项目原文、对象与版本，按工具网关校验后提交，AG-UI 回传事件" width="100%"></a>
+### 文字检索 · 画面、对白与声画
+
+<img src="docs/assets/cutliner-text-retrieval.zh.svg" alt="文字检索架构：CLIP 编码帧和查询；QD-DETR 预测区间，局部模型可重采样精修；对白匹配字幕时间戳，声画网络输出事件区间" width="100%">
+
+### 人脸检索 · 片内人物索引
+
+<img src="docs/assets/cutliner-face-retrieval.zh.svg" alt="人物检索架构：YuNet 检测与 SFace 特征驱动镜头内跟踪、跨镜归组和露脸区间统计，人物面板从索引定位原片" width="100%">
+
+### Agent 后端 · 上下文、工具与图流程
+
+<img src="docs/assets/cutliner-agent-runtime.zh.svg" alt="Agent 后端架构：项目会话、任务状态、片段档案和临时工具回执组装上下文；MAF 检查、提议、校验与分流，提交结果经 AG-UI 回到工作台" width="100%">
 
 | 模块 | 实现与源码 |
 | :--- | :--- |
-| **视觉定位** | FFmpeg 稀疏抽帧，复用 CLIP 特征；QD-DETR 定位候选，部署精修模型后再读局部画面修正切点。<br>[检索路由](mini_agent/video/neural_retriever.py) · [边界精修](mini_agent/video/boundary_refiner.py) |
+| **视觉定位** | CLIP ViT-B/32 编码画面与文本；QD-DETR 输出区间和相关度，部署局部模型后再精修并重排。<br>[检索路由](mini_agent/video/neural_retriever.py) · [模型衔接](experiments/neural_retrieval/retrieve_worker.py) · [边界精修](mini_agent/video/boundary_refiner.py) |
 | **声画与对白** | 声画特征定位受支持的事件；对白优先用字幕，可用 faster-whisper 补转录，再做文本模糊匹配。<br>[声画事件](mini_agent/video/audio_visual_events.py) · [对白索引](mini_agent/video/dialogue.py) |
 | **人物索引** | YuNet 检测、SFace 特征、镜头内跟踪和跨镜头归组；默认本地 CPU，可选 CUDA 索引。<br>[索引源码](mini_agent/video/person_index.py) · [使用配置](docs/person-index.md) · [CUDA 配置](docs/person-index-gpu.md) |
 | **Agent 与工具** | MAF 按阶段提供工具；网关核对绑定对象、入参及项目版本，批量编辑原子提交。<br>[工具执行图](mini_agent/video/edit_tools.py) · [写入网关](studio_tool_gateway.py) |
-| **项目记忆** | 会话原文、任务状态和片段事件独立保存；Wiki 提供摘要与原文索引。项目数据可用 SQLite 或 PostgreSQL。<br>[会话](studio_sessions.py) · [片段档案](studio_clip_archive.py) · [Wiki](studio_wiki.py) · [存储](studio_store.py) |
+| **项目记忆** | 会话原文、任务状态和片段事件独立保存；Wiki 提供摘要与原文索引。项目数据可用 SQLite 或 PostgreSQL。<br>[会话与上下文](studio_sessions.py) · [临时工具窗口](studio_agent_state.py) · [片段档案](studio_clip_archive.py) · [Wiki](studio_wiki.py) |
 | **协同与交付** | AG-UI 推送版本和进度；任务可取消，重启不重放旧写入；对话模型故障有熔断保护。<br>[工作台](frontend/) · [本地服务](studio_server.py) · [事件流](studio_agui.py) · [任务](studio_jobs.py) · [多轨渲染](mini_agent/video/edit_timeline.py) |
 
 ## 快速开始

@@ -52,15 +52,25 @@ Find people by screen-time share across the video. Co-appearances are indexed fo
 
 <a href="docs/assets/cutliner-media-flow.en.svg"><img src="docs/assets/cutliner-media-flow.en.svg" alt="Media pipeline: search routes produce timestamped candidates; the people index jumps to source; agent and manual edits share a versioned timeline, with FFmpeg rendering after confirmation" width="100%"></a>
 
-<a href="docs/assets/cutliner-agent-edit.en.svg"><img src="docs/assets/cutliner-agent-edit.en.svg" alt="Agent execution: source evidence, clip identity, and revision are pinned before a tool can commit; AG-UI streams the result" width="100%"></a>
+### Text-based retrieval · Visual, dialogue, and audio
+
+<img src="docs/assets/cutliner-text-retrieval.en.svg" alt="Text-based retrieval: CLIP encodes frames and query tokens, QD-DETR predicts spans, and a local model can refine boundaries; dialogue matches timestamped subtitles and the audiovisual model locates events" width="100%">
+
+### Face lookup · People within a video
+
+<img src="docs/assets/cutliner-face-retrieval.en.svg" alt="Face lookup: YuNet and SFace support within-shot tracking, cross-shot grouping, and an appearance index that links back to the footage" width="100%">
+
+### Agent backend · Context, tools, and the execution graph
+
+<img src="docs/assets/cutliner-agent-runtime.en.svg" alt="Agent backend: the prompt combines project chat, task state, archive evidence, and transient tool exchanges; MAF checks, proposes, validates, and routes tools, and AG-UI streams results back" width="100%">
 
 | Module | Implementation and source |
 | :--- | :--- |
-| **Visual grounding** | Sparse FFmpeg sampling and cached CLIP features feed QD-DETR. When deployed, a local refiner rereads frames near the candidate to adjust the cut. <br>[Search router](mini_agent/video/neural_retriever.py) · [Boundary refiner](mini_agent/video/boundary_refiner.py) |
+| **Visual grounding** | CLIP ViT-B/32 encodes frames and text. QD-DETR produces scored spans, with optional local boundary refinement and reranking. <br>[Search router](mini_agent/video/neural_retriever.py) · [Model pipeline](experiments/neural_retrieval/retrieve_worker.py) · [Boundary refiner](mini_agent/video/boundary_refiner.py) |
 | **Audiovisual and dialogue** | Fused features locate supported events; dialogue search fuzzy-matches subtitles, with optional faster-whisper transcription. <br>[Events](mini_agent/video/audio_visual_events.py) · [Dialogue index](mini_agent/video/dialogue.py) |
 | **People index** | YuNet finds faces and SFace supplies matching features for within-shot tracking and cross-shot grouping. Local CPU by default, with an optional CUDA indexer. <br>[Indexer](mini_agent/video/person_index.py) · [Setup](docs/person-index.md) · [CUDA setup](docs/person-index-gpu.md) |
 | **Agent and tools** | MAF presents tools by stage. The gateway checks the bound target, arguments, and project revision before committing a batch atomically. <br>[Tool graph](mini_agent/video/edit_tools.py) · [Write gateway](studio_tool_gateway.py) |
-| **Project memory** | Chat turns, task state, and clip events are stored separately. The wiki summarizes and links back to primary records. Project storage supports SQLite and PostgreSQL. <br>[Sessions](studio_sessions.py) · [Clip archive](studio_clip_archive.py) · [Wiki](studio_wiki.py) · [Storage](studio_store.py) |
+| **Project memory** | Chat turns, task state, and clip events are stored separately. The wiki summarizes and links back to primary records. Project storage supports SQLite and PostgreSQL. <br>[Sessions and context](studio_sessions.py) · [Tool window](studio_agent_state.py) · [Clip archive](studio_clip_archive.py) · [Wiki](studio_wiki.py) |
 | **Collaboration and delivery** | AG-UI streams revisions and progress. Jobs are cancellable, old writes are not replayed on restart, and a circuit breaker handles chat model failures. <br>[Workbench](frontend/) · [Local server](studio_server.py) · [Event stream](studio_agui.py) · [Jobs](studio_jobs.py) · [Multitrack renderer](mini_agent/video/edit_timeline.py) |
 
 ## Quick start

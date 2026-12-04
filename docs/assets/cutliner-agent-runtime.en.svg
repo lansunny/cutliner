@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="881" viewBox="0 0 880 881" role="img" aria-labelledby="title desc">
+<title id="title">The agent runtime</title>
+<desc id="desc">Persistent chat, task state, and clip archives stay separate. MAF binds the target, builds a bounded prompt, exposes allowed tools, validates proposals and runs them. Receipts and progress return via AG-UI.</desc>
+<defs>
+ <linearGradient id="surface" x2="1" y2="1"><stop stop-color="#f6faff"/><stop offset="1" stop-color="#d9e7f3"/></linearGradient>
+ <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+<path d="M24 0H0v24" fill="none" stroke="#648ba8" stroke-opacity=".13"/></pattern>
+ <pattern id="cuts" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<path d="M0 0v9" stroke="#8b471c" stroke-opacity=".38" stroke-width="2"/></pattern>
+ <marker id="blue" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto" viewBox="0 0 8 8">
+<path d="M0 0l8 4-8 4z" fill="#235e91"/></marker><marker id="teal" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto" viewBox="0 0 8 8">
+<path d="M0 0l8 4-8 4z" fill="#16766d"/></marker><marker id="purple" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto" viewBox="0 0 8 8">
+<path d="M0 0l8 4-8 4z" fill="#644291"/></marker><marker id="line" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto" viewBox="0 0 8 8">
+<path d="M0 0l8 4-8 4z" fill="#85a7c0"/></marker><marker id="amber" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto" viewBox="0 0 8 8">
+<path d="M0 0l8 4-8 4z" fill="#8b471c"/></marker>
+ <style>
+  text{font-family:system-ui,'Microsoft YaHei','PingFang SC',sans-serif;fill:#122a41}
+  .title{font-size:43px;font-weight:760;letter-spacing:-.7px}
+  .label{font-size:23px;font-weight:710}.sub{font-size:19px;fill:#42647c}.tiny{font-size:16px;fill:#42647c}
+  .kicker{font:700 15px ui-monospace,Consolas,monospace;letter-spacing:1.1px;fill:#235e91}.mono{font:17px ui-monospace,Consolas,monospace;fill:#235e91}.accent{font-size:20px;font-weight:700;fill:#235e91}
+  .green{font-size:20px;font-weight:700;fill:#16766d}.purple{font-size:20px;font-weight:700;fill:#644291}.warning{font-size:17px;font-weight:650;fill:#8b471c}.on{font-size:21px;font-weight:700;fill:#f3f9ff}
+ </style>
+</defs>
+<rect x="0" y="0" width="880" height="881" rx="26" fill="url(#surface)" stroke="none"/>
+<rect x="16" y="122" width="848" height="743" rx="11" fill="url(#grid)" stroke="none"/>
+<text x="34" y="43" class="kicker" text-anchor="start">03   /   AGENT RUNTIME</text>
+<text x="34" y="99" class="title" text-anchor="start">The agent runtime</text>
+<path d="M34 119L846 119" fill="none" stroke="#90afc5" stroke-width="1.6"/>
+<rect x="34" y="140" width="812" height="45" rx="8" fill="#1d405b" stroke="none"/>
+<path d="M52 154h23v13h-11l-5 5v-5h-7z" fill="none" stroke="#b0deec" stroke-width="1.7"/>
+<text x="87" y="170" class="on" text-anchor="start">Current request · project revision · selection</text>
+<rect x="34" y="205" width="812" height="121" rx="12" fill="#f7fbff" stroke="#b5cce0"/>
+<text x="51" y="234" class="kicker" text-anchor="start">Project storage</text>
+<text x="823" y="234" class="mono" text-anchor="end">SQLite / PostgreSQL</text>
+<path d="M59 260H818m-543 5v46m257-46v46" fill="none" stroke="#adc5d6" stroke-width="1.6"/>
+<text x="53" y="286" class="label" text-anchor="start">Chat archive</text>
+<text x="53" y="310" class="tiny" text-anchor="start">Full turns · keyword lookup</text>
+<text x="301" y="286" class="label" text-anchor="start">TaskState</text>
+<text x="301" y="310" class="tiny" text-anchor="start">Goal · constraints · pending</text>
+<text x="559" y="286" class="label" text-anchor="start">Clip archive / Wiki</text>
+<text x="559" y="310" class="tiny" text-anchor="start">Edit history · summary index</text>
+<path d="M141 327v46" fill="none" stroke="#235e91" stroke-width="1.9" marker-end="url(#blue)"/>
+<path d="M407 327v46" fill="none" stroke="#235e91" stroke-width="1.9" marker-end="url(#blue)"/>
+<path d="M642 327v21h-93v25" fill="none" stroke="#644291" stroke-width="1.9" stroke-dasharray="4 4" marker-end="url(#purple)"/>
+<text x="158" y="354" class="tiny" text-anchor="start">Recent + recall on demand</text>
+<rect x="34" y="377" width="559" height="91" rx="10" fill="#dceefa" stroke="#96bcd6"/>
+<text x="53" y="412" class="label" text-anchor="start">Prompt assembly · 24 KiB cap</text>
+<text x="53" y="444" class="sub" text-anchor="start">Request, bound evidence, task state, recent turns</text>
+<rect x="614" y="377" width="232" height="91" rx="10" fill="#e3f4f0" stroke="#a1cbbf"/>
+<text x="631" y="407" class="green" text-anchor="start">Tool window</text>
+<text x="631" y="434" class="tiny" text-anchor="start">Keep call/result pairs</text>
+<text x="631" y="455" class="mono" text-anchor="start">8 KiB · 4 exchanges</text>
+<path d="M614 421h-17" fill="none" stroke="#16766d" stroke-width="1.9" marker-end="url(#teal)"/>
+<path d="M259 471v81" fill="none" stroke="#235e91" stroke-width="1.9" marker-end="url(#blue)"/>
+<path d="M34 166H23v387q0 15 21 15" fill="none" stroke="#86a7be" stroke-width="1.5" marker-end="url(#line)"/>
+<text x="34" y="521" class="kicker" text-anchor="start">MAF execution graph</text>
+<path d="M34 531L846 531" fill="none" stroke="#91b0c6" stroke-width="1.6"/>
+<path d="M58 568H798" fill="none" stroke="#a9c3d6" stroke-width="2"/>
+<circle cx="60" cy="568" r="11" fill="#27608b" stroke="none"/>
+<text x="60" y="573" style="font:700 13px ui-monospace,Consolas,monospace;fill:#fff" text-anchor="middle">1</text>
+<circle cx="259" cy="568" r="11" fill="#27608b" stroke="none"/>
+<text x="259" y="573" style="font:700 13px ui-monospace,Consolas,monospace;fill:#fff" text-anchor="middle">2</text>
+<circle cx="454" cy="568" r="11" fill="#27608b" stroke="none"/>
+<text x="454" y="573" style="font:700 13px ui-monospace,Consolas,monospace;fill:#fff" text-anchor="middle">3</text>
+<circle cx="651" cy="568" r="11" fill="#27608b" stroke="none"/>
+<text x="651" y="573" style="font:700 13px ui-monospace,Consolas,monospace;fill:#fff" text-anchor="middle">4</text>
+<path d="M179 568h65" fill="none" stroke="#235e91" stroke-width="1.9" marker-end="url(#blue)"/>
+<path d="M379 568h62" fill="none" stroke="#235e91" stroke-width="1.9" marker-end="url(#blue)"/>
+<path d="M573 568h65" fill="none" stroke="#235e91" stroke-width="1.9" marker-end="url(#blue)"/>
+<text x="47" y="612" class="label" text-anchor="start">Check &amp; bind</text>
+<text x="47" y="639" class="tiny" text-anchor="start">Target · revision · quote</text>
+<text x="246" y="612" class="label" text-anchor="start">Propose tools</text>
+<text x="246" y="639" class="tiny" text-anchor="start">Expose allowed tools</text>
+<text x="440" y="612" class="label" text-anchor="start">Validate / route</text>
+<text x="440" y="639" class="tiny" text-anchor="start">Schema · scope · target</text>
+<text x="636" y="612" class="label" text-anchor="start">Run tools</text>
+<text x="636" y="639" class="tiny" text-anchor="start">Read evidence / commit</text>
+<rect x="576" y="653" width="270" height="59" rx="7" fill="#f1f8fd" stroke="#b2cddd"/>
+<text x="593" y="675" class="sub" text-anchor="start">Search / refine / review</text>
+<text x="593" y="699" class="sub" text-anchor="start">View / export check</text>
+<path d="M798 568h33v-91q0-15-15-15h-8" fill="none" stroke="#16766d" stroke-width="1.8" stroke-dasharray="4 4" marker-end="url(#teal)"/>
+<path d="M759 712v26H67q-20 0-20-20v-65" fill="none" stroke="#235e91" stroke-width="1.9" stroke-dasharray="5 4" marker-end="url(#blue)"/>
+<text x="67" y="728" class="tiny" text-anchor="start">New evidence or progress → check the revision again</text>
+<path d="M833 713v74" fill="none" stroke="#8b471c" stroke-width="1.65" stroke-dasharray="4 4" marker-end="url(#amber)"/>
+<text x="34" y="773" class="warning" text-anchor="start">Stop on round cap, repeated rejects, or stalls</text>
+<rect x="34" y="792" width="812" height="62" rx="8" fill="#1d405b" stroke="none"/>
+<text x="54" y="828" class="on" text-anchor="start">Receipt / stop reason</text>
+<text x="371" y="817" style="font-size:19px;font-weight:700;fill:#b5e5f2">AG‑UI → workbench</text>
+<text x="371" y="841" style="font-size:16px;fill:#d5e8f3">User confirms export</text>
+<path d="M324 822h29" fill="none" stroke="#9fd5ec" stroke-width="1.9" marker-end="url(#line)"/>
+</svg>

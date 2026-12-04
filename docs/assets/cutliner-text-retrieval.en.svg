@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="811" viewBox="0 0 880 811" role="img" aria-labelledby="title desc">
+<title id="title">From text to timestamps</title>
+<desc id="desc">CLIP encodes the visual query and sampled frames. QD-DETR uses both streams to predict a temporal span and a foreground score. An optional boundary model rereads only the candidate neighborhood. Dialogue and audiovisual events use separate paths.</desc>
+<defs>
+ <linearGradient id="surface" x2="1" y2="1"><stop stop-color="#f6faff"/><stop offset="1" stop-color="#d9e7f3"/></linearGradient>
+ <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+<path d="M24 0H0v24" fill="none" stroke="#648ba8" stroke-opacity=".13"/></pattern>
+ <pattern id="cuts" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<path d="M0 0v9" stroke="#8b471c" stroke-opacity=".38" stroke-width="2"/></pattern>
+ <marker id="blue" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto" viewBox="0 0 8 8">
+<path d="M0 0l8 4-8 4z" fill="#235e91"/></marker><marker id="teal" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto" viewBox="0 0 8 8">
+<path d="M0 0l8 4-8 4z" fill="#16766d"/></marker><marker id="purple" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto" viewBox="0 0 8 8">
+<path d="M0 0l8 4-8 4z" fill="#644291"/></marker><marker id="line" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto" viewBox="0 0 8 8">
+<path d="M0 0l8 4-8 4z" fill="#85a7c0"/></marker><marker id="amber" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto" viewBox="0 0 8 8">
+<path d="M0 0l8 4-8 4z" fill="#8b471c"/></marker>
+ <style>
+  text{font-family:system-ui,'Microsoft YaHei','PingFang SC',sans-serif;fill:#122a41}
+  .title{font-size:43px;font-weight:760;letter-spacing:-.7px}
+  .label{font-size:23px;font-weight:710}.sub{font-size:19px;fill:#42647c}.tiny{font-size:16px;fill:#42647c}
+  .kicker{font:700 15px ui-monospace,Consolas,monospace;letter-spacing:1.1px;fill:#235e91}.mono{font:17px ui-monospace,Consolas,monospace;fill:#235e91}.accent{font-size:20px;font-weight:700;fill:#235e91}
+  .green{font-size:20px;font-weight:700;fill:#16766d}.purple{font-size:20px;font-weight:700;fill:#644291}.warning{font-size:17px;font-weight:650;fill:#8b471c}.on{font-size:21px;font-weight:700;fill:#f3f9ff}
+ </style>
+</defs>
+<rect x="0" y="0" width="880" height="811" rx="26" fill="url(#surface)" stroke="none"/>
+<rect x="16" y="122" width="848" height="673" rx="11" fill="url(#grid)" stroke="none"/>
+<text x="34" y="43" class="kicker" text-anchor="start">01   /   TEXT-TO-VIDEO RETRIEVAL</text>
+<text x="34" y="99" class="title" text-anchor="start">From text to timestamps</text>
+<path d="M34 119L846 119" fill="none" stroke="#90afc5" stroke-width="1.6"/>
+<rect x="34" y="140" width="812" height="351" rx="13" fill="#f8fcff" stroke="#bacfdf"/>
+<text x="53" y="176" class="kicker" text-anchor="start">Visual query</text>
+<text x="54" y="215" class="label" text-anchor="start">FFmpeg frames</text>
+<text x="54" y="316" class="label" text-anchor="start">Scene query (EN)</text>
+<rect x="55" y="227" width="13" height="11" rx="2" fill="#8fbddb" stroke="none"/>
+<rect x="73" y="230" width="13" height="7" rx="2" fill="#8fbddb" stroke="none"/>
+<rect x="91" y="230" width="13" height="7" rx="2" fill="#8fbddb" stroke="none"/>
+<rect x="109" y="227" width="13" height="11" rx="2" fill="#8fbddb" stroke="none"/>
+<rect x="127" y="230" width="13" height="7" rx="2" fill="#8fbddb" stroke="none"/>
+<rect x="145" y="230" width="13" height="7" rx="2" fill="#8fbddb" stroke="none"/>
+<rect x="163" y="227" width="13" height="11" rx="2" fill="#8fbddb" stroke="none"/>
+<rect x="181" y="230" width="13" height="7" rx="2" fill="#8fbddb" stroke="none"/>
+<rect x="55" y="328" width="12" height="11" rx="2" fill="#a791c7" stroke="none"/>
+<rect x="72" y="331" width="12" height="7" rx="2" fill="#a791c7" stroke="none"/>
+<rect x="89" y="331" width="12" height="7" rx="2" fill="#a791c7" stroke="none"/>
+<rect x="106" y="328" width="12" height="11" rx="2" fill="#a791c7" stroke="none"/>
+<rect x="123" y="331" width="12" height="7" rx="2" fill="#a791c7" stroke="none"/>
+<rect x="140" y="331" width="12" height="7" rx="2" fill="#a791c7" stroke="none"/>
+<rect x="157" y="328" width="12" height="11" rx="2" fill="#a791c7" stroke="none"/>
+<path d="M225 233h29" fill="none" stroke="#235e91" stroke-width="1.9" marker-end="url(#blue)"/>
+<path d="M225 333h29" fill="none" stroke="#644291" stroke-width="1.9" marker-end="url(#purple)"/>
+<text x="263" y="218" class="label" text-anchor="start">CLIP image encoder</text>
+<text x="263" y="243" class="sub" text-anchor="start">ViT-B/32 · cache</text>
+<text x="263" y="319" class="label" text-anchor="start">CLIP text encoder</text>
+<text x="263" y="344" class="sub" text-anchor="start">Query token features</text>
+<path d="M447 225h21q10 0 10 10v29h22" fill="none" stroke="#235e91" stroke-width="1.9" marker-end="url(#blue)"/>
+<path d="M447 328h21q10 0 10-10v-35h22" fill="none" stroke="#644291" stroke-width="1.9" marker-end="url(#purple)"/>
+<rect x="504" y="212" width="323" height="143" rx="10" fill="#1d405b" stroke="none"/>
+<path d="M517 227h290m-290 16h290m-290 16h290m-290 16h290m-290 16h290m-290 16h290m-290 16h290m-290 16h290" fill="none" stroke="#4a6b83" stroke-width="0.7"/>
+<text x="522" y="244" class="on" text-anchor="start">QD-DETR</text>
+<text x="522" y="276" class="on" text-anchor="start">Text-conditioned spans</text>
+<text x="522" y="309" style="font-size:18px;fill:#c5def1">Center · width · foreground</text>
+<text x="522" y="336" style="font:16px ui-monospace,Consolas,monospace;fill:#a0d7e9">(c, w) → [start, end]</text>
+<path d="M670 356v18" fill="none" stroke="#235e91" stroke-width="1.9" marker-end="url(#blue)"/>
+<text x="53" y="404" class="label" text-anchor="start">Local boundary model</text>
+<text x="53" y="438" class="sub" text-anchor="start">Dense resample → rerank</text>
+<path d="M318 441h44" fill="none" stroke="#16766d" stroke-width="1.9" marker-end="url(#teal)"/>
+<text x="370" y="387" class="tiny" text-anchor="start">Coarse span</text>
+<rect x="474" y="373" width="254" height="23" rx="4" fill="#d3e5f3" stroke="#5986ab"/>
+<path d="M479 377v15m244 -15v15" fill="none" stroke="#5986ab" stroke-width="2"/>
+<text x="370" y="434" class="tiny" text-anchor="start">Refined span</text>
+<rect x="514" y="420" width="172" height="23" rx="4" fill="#a5e3d8" stroke="#217c72"/>
+<path d="M519 424v15m162 -15v15" fill="none" stroke="#217c72" stroke-width="2"/>
+<path d="M474 395v25m254-25v25" fill="none" stroke="#85a7c0" stroke-width="1.6" stroke-dasharray="4 4"/>
+<path d="M474 455h289" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M474 455v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M491 455v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M508 455v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M525 455v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M542 455v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M559 455v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M576 455v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M593 455v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M610 455v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M627 455v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M644 455v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M661 455v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M678 455v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M695 455v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M712 455v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M729 455v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M746 455v10" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<path d="M763 455v5" fill="none" stroke="#85a7c0" stroke-width="1.6"/>
+<rect x="34" y="506" width="812" height="112" rx="12" fill="#f5f3fc" stroke="#c7bfd9"/>
+<text x="53" y="542" class="label" text-anchor="start">Dialogue</text>
+<text x="218" y="536" class="sub" text-anchor="start">Sidecar / embedded subtitles</text>
+<text x="218" y="566" class="sub" text-anchor="start">No subs → faster-whisper</text>
+<path d="M473 549h34" fill="none" stroke="#644291" stroke-width="1.9" marker-end="url(#purple)"/>
+<text x="521" y="536" class="sub" text-anchor="start">Fuzzy words and n-grams</text>
+<text x="521" y="573" class="purple" text-anchor="start">Line + timestamps</text>
+<path d="M58 565h135m-135 11h98m-98 11h119" fill="none" stroke="#8a76a6" stroke-width="2"/>
+<rect x="34" y="633" width="812" height="117" rx="12" fill="#edf9f7" stroke="#abcfc9"/>
+<text x="53" y="671" class="label" text-anchor="start">AV events</text>
+<text x="218" y="669" class="sub" text-anchor="start">Audio + frames → EventGrounder</text>
+<text x="218" y="707" class="tiny" text-anchor="start">Hybrid route: add overlapping visual evidence to AV spans</text>
+<text x="825" y="725" class="green" text-anchor="end">Event + time range</text>
+<path d="M58 709l10-12 10 20 12-28 9 18 11-13 8 17 10-6h30" fill="none" stroke="#3c998e" stroke-width="2"/>
+<text x="846" y="785" class="accent" text-anchor="end">Candidates go to preview or agent review</text>
+</svg>
