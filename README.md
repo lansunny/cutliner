@@ -1,109 +1,65 @@
 <p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
 
-<p align="center">
-  <img src="docs/assets/cover.svg" alt="Cutliner：长视频检索与 Agent 剪辑" width="100%">
-</p>
+# Cutliner
 
-<p align="center">
-  <strong>从几小时的长视频里找出想要的镜头，直接剪成片。</strong><br>
-  用画面、对白或声音找片；让 Agent 编排，也可以随时接手多轨时间线。
-</p>
+**从长视频里找镜头，让 Agent 编排，随时接手时间线。**
 
-<p align="center">
-  <a href="#新版工作台与人物索引">新版功能</a> · <a href="#慕尼黑实机演示">实机演示</a> · <a href="#功能亮点">功能亮点</a> · <a href="#架构与源码">架构与源码</a> · <a href="#快速开始">快速开始</a>
-</p>
+[实机演示](#实机演示) · [功能一览](#功能一览) · [系统架构](#系统架构) · [快速开始](#快速开始)
 
-## 新版工作台与人物索引
+<a href="docs/assets/munich-editor.jpg"><img src="docs/assets/munich-editor.jpg" alt="Cutliner 实机工作台：《慕尼黑》的原片预览、分镜和多轨时间线" width="100%"></a>
 
-<img src="docs/assets/workspace-home.webp" alt="新版 Cutliner 相机首页，提供新建、导入和继续编辑" width="100%">
+## 实机演示
 
-<img src="docs/assets/workspace-people.webp" alt="剪辑工作台，显示人物面板、预览与多轨时间线" width="100%">
-
-| 能力 | 怎么用 |
-| :--- | :--- |
-| **按人物找片段** | 在素材面板打开「人物」，分析整部影片，再点头像定位露脸片段。人物用片内匿名编号，同框可归多个人。默认按全片露脸占比筛选；少于 3 秒的片段不出现在详情里，但仍计入全片占比。 |
-| **保留剪辑上下文** | 用项目会话接着之前的剪辑任务，片段档案和项目 Wiki 保留可回查的素材与决策。 |
-| **人机协同** | Agent 工具和手动编辑写入同一条版本化时间线；有版本冲突时不静默覆盖，导出仍需确认。 |
-| **本地与窄屏** | 首页和剪辑工作台采用同一套本地中文字体与按钮层级；人物索引支持 CPU 与可选 GPU 模式。 |
-
-### 《慕尼黑》人脸检测与跟踪
-
-<img src="docs/assets/munich-people-tracking.gif" alt="《慕尼黑》完整人脸检测演示：真实检测框、人物编号和镜头切换" width="100%">
-
-直接展示原 26 秒演示的完整转码。人脸框来自已有检测与跟踪结果；片内编号不是人物姓名。 [人物索引](docs/person-index.md) · [GPU 配置](docs/person-index-gpu.md)
-
-## 《慕尼黑》实机演示
-
-<p align="center">
-  <strong>2:43:50</strong> 原片　·　<strong>4:42</strong> 首次全片检索　·　<strong>20.5 秒</strong> 同片再搜　·　<strong>2:25</strong> 已建索引的成片案例
-</p>
-
-<a href="docs/assets/munich-editor.jpg"><img src="docs/assets/munich-editor.jpg" alt="《慕尼黑》在 Cutliner 剪辑工作台中的预览、分镜和多轨时间线" width="100%"></a>
+**《慕尼黑》 · 原片 2:43:50**<br>
+首次全片检索 **4:42** · 同片再搜 **20.5 秒** · 已建索引的成片案例 **2:25**
 
 | 「一群男人围坐在桌边吃饭」 | 「一群人在花园里围着长桌吃饭」 |
 | :---: | :---: |
 | [![围桌晚餐候选](docs/assets/munich-table-search.jpg)](docs/assets/munich-table-search.jpg) | [![花园长桌候选](docs/assets/munich-garden-search.jpg)](docs/assets/munich-garden-search.jpg) |
 | **00:28:00–00:28:35** | **01:21:15–01:22:30** |
 
-### 从候选到成片
+**找片 → 分镜编排 → 拖动切点 → 预览成片**
 
-**分镜连线 → 调整顺序 → 拖动入点 → 预览成片**
+<a href="docs/assets/munich-edit-sequence.gif"><img src="docs/assets/munich-edit-sequence.gif" alt="分镜连线、调整顺序和拖动入点的实机动图" width="100%"></a>
 
-<img src="docs/assets/munich-edit-sequence.gif" alt="分镜连线、顺序调整和拖动入点" width="100%">
+[两镜头成片预览](docs/assets/munich-delivery.jpg) · [围桌晚餐片段](docs/assets/munich-dinner-excerpt.gif)
 
-| 剪辑成片 | 围桌晚餐片段 |
-| :---: | :---: |
-| [![两镜头成片预览](docs/assets/munich-delivery.jpg)](docs/assets/munich-delivery.jpg) | [![围桌晚餐动图](docs/assets/munich-dinner-excerpt.gif)](docs/assets/munich-dinner-excerpt.gif) |
+### 人物索引
 
-## 功能亮点
+<a href="docs/assets/munich-people-tracking.gif"><img src="docs/assets/workspace-people.webp" alt="工作台人物面板：按露脸占比浏览人物，选择片段定位原片；点击观看人脸检测框" width="100%"></a>
 
-- **全片找片**：描述一个画面、一句模糊的台词或一种声音，直接定位到原片。
-- **对话剪辑**：让 Agent 拆分需求、规划分镜、选片、精调和复核，进度实时更新。
-- **人工接管**：拖动镜头、重连分镜、调整多轨顺序和入出点，随时预览并确认导出 MP4。
+[观看《慕尼黑》人物检测与跟踪 · 26 秒](docs/assets/munich-people-tracking.gif) · [人物索引配置](docs/person-index.md)
 
-## 架构与源码
+按全片露脸占比找人物，同框的不同人物分别计时；少于 3 秒的单条露脸不在详情里显示，但仍参与统计。
 
-### 长视频检索
+## 功能一览
 
-<a href="docs/assets/retrieval-flow.zh.svg"><img src="docs/assets/retrieval-flow.zh.svg" alt="长视频检索：FFmpeg 稀疏抽帧 → CLIP 特征缓存 → QD-DETR 候选定位 → 局部边界精修" width="100%"></a>
-
-| 查找什么 | 技术路线 | 返回什么 |
-| :--- | :--- | :--- |
-| 🖼️ **画面** · 人、物、动作 | CLIP 特征 + QD-DETR；部署边界模型后局部精修 | 可预览的候选起止时间 |
-| 🔊 **声画事件** · 看见狗并听见狗叫 | 融合音频与画面特征，定位受支持事件 | 带时间区间的声画证据 |
-| 💬 **对白** · 只记得大概的台词 | 优先用外挂或内嵌字幕，缺失时可用 faster-whisper；在可复用的文本索引上模糊匹配 | 命中台词及原片时间戳 |
-
-### Agent 与人工协同
-
-<a href="docs/assets/editing-flow.zh.svg"><img src="docs/assets/editing-flow.zh.svg" alt="MAF 校验的工具操作与人工操作提交到同一条版本化时间线；AG-UI 实时回传，用户确认后由 FFmpeg 渲染" width="100%"></a>
-
-**批量写入一起成功或一起拒绝。** 自动初剪逐镜检索、选片与复核，每处理一镜都重新检查项目。Agent 可以检查导出是否就绪，正式渲染由用户确认当前版本后启动。
-
-### 人物索引、项目会话与工具护栏
-
-<img src="docs/assets/new-systems.zh.svg" alt="Cutliner 新增架构：人物索引、项目会话与工具护栏三条数据流" width="100%">
-
-| 模块 | 数据流与行为 | 源码 |
-| :--- | :--- | :--- |
-| **全片人物索引** | 对原片分镜并按时间采样。YuNet 找脸，SFace 提取用于匹配的特征；镜头内跟踪、镜头间按相似度合并。用露脸区间并集计算全片占比。UI 可把同一片段归给多人；少于 3 秒只从详情隐藏。默认 CPU，CUDA 索引是独立可选入口。 | [索引与聚类](mini_agent/video/person_index.py) · [GPU 路径](mini_agent/video/person_index_gpu.py) · [人物面板](frontend/src/PeoplePanel.tsx) |
-| **项目级会话、片段档案和 Wiki** | 按项目保存交互与任务，可恢复编辑上下文。已提交的剪辑事件及片段证据进入档案，可按操作或版本回看；Wiki 用于摘要和回查，不替代原始事件。 | [会话](studio_sessions.py) · [档案](studio_clip_archive.py) · [Wiki](studio_wiki.py) |
-| **工具网关与任务恢复** | 网关绑定当前项目、素材和候选，写入校验预期版本。事件通过 AG-UI 返回工作台；任务支持取消和重启恢复，模型服务异常由熔断控制，导出仍需人工确认。 | [工具网关](studio_tool_gateway.py) · [状态事件](studio_agui.py) · [容错](mini_agent/video/provider_resilience.py) |
-
-### 源码导览
-
-| 模块 | 源码入口 |
+| 功能 | 在工作台里做什么 |
 | :--- | :--- |
-| 剪辑工作台 | [React 前端](frontend/) · [本地服务](studio_server.py) |
-| 长视频检索 | [视觉与声画路由](mini_agent/video/neural_retriever.py) · [对白检索](mini_agent/video/dialogue.py) · [边界精修](mini_agent/video/boundary_refiner.py) |
-| Agent 剪辑 | [MAF 工具执行图](mini_agent/video/edit_tools.py) · [分镜与初剪](mini_agent/video/collab_edit.py) |
-| 人机协同 | [项目版本](studio_projects.py) · [AG‑UI 实时同步](studio_agui.py) · [多轨渲染](mini_agent/video/edit_timeline.py) |
+| **工程管理** | 从 [项目首页](docs/assets/workspace-home.webp) 导入原片、新建项目或续编草稿。 |
+| **长视频检索** | 用画面描述、模糊台词或声音事件找镜头，回到原片预览。 |
+| **按人物浏览** | 打开人物栏，点头像看露脸片段，直接跳到原片位置。 |
+| **Agent 编排** | 用对话安排分镜、选片与复核；跨会话继续已有剪辑任务。 |
+| **手动精调与交付** | 拖动多轨片段、调整入出点、预览整条序列，确认后导出 MP4。 |
+
+## 系统架构
+
+<a href="docs/assets/cutliner-media-flow.zh.svg"><img src="docs/assets/cutliner-media-flow.zh.svg" alt="媒体流水线：画面、声画和对白生成带时间的候选；人物索引独立定位原片；Agent 与人工共用版本时间线，确认后由 FFmpeg 渲染" width="100%"></a>
+
+<a href="docs/assets/cutliner-agent-edit.zh.svg"><img src="docs/assets/cutliner-agent-edit.zh.svg" alt="Agent 执行：绑定项目原文、对象与版本，按工具网关校验后提交，AG-UI 回传事件" width="100%"></a>
+
+| 模块 | 实现与源码 |
+| :--- | :--- |
+| **视觉定位** | FFmpeg 稀疏抽帧，复用 CLIP 特征；QD-DETR 定位候选，部署精修模型后再读局部画面修正切点。<br>[检索路由](mini_agent/video/neural_retriever.py) · [边界精修](mini_agent/video/boundary_refiner.py) |
+| **声画与对白** | 声画特征定位受支持的事件；对白优先用字幕，可用 faster-whisper 补转录，再做文本模糊匹配。<br>[声画事件](mini_agent/video/audio_visual_events.py) · [对白索引](mini_agent/video/dialogue.py) |
+| **人物索引** | YuNet 检测、SFace 特征、镜头内跟踪和跨镜头归组；默认本地 CPU，可选 CUDA 索引。<br>[索引](mini_agent/video/person_index.py) · [CUDA 配置](docs/person-index-gpu.md) |
+| **Agent 与工具** | MAF 按阶段提供工具；网关核对绑定对象、入参及项目版本，批量编辑原子提交。<br>[工具执行图](mini_agent/video/edit_tools.py) · [写入网关](studio_tool_gateway.py) |
+| **项目记忆** | 会话原文、任务状态和片段事件独立保存；Wiki 提供摘要与原文索引。项目数据可用 SQLite 或 PostgreSQL。<br>[会话](studio_sessions.py) · [片段档案](studio_clip_archive.py) · [Wiki](studio_wiki.py) · [存储](studio_store.py) |
+| **协同与交付** | AG-UI 推送版本和进度；任务可取消，重启不重放旧写入；对话模型故障有熔断保护。<br>[工作台](frontend/) · [本地服务](studio_server.py) · [事件流](studio_agui.py) · [任务](studio_jobs.py) · [多轨渲染](mini_agent/video/edit_timeline.py) |
 
 ## 快速开始
 
-<details>
-<summary>在 Windows 上启动工作台</summary>
-
-需 Python 3.11 和 Node.js 22。
+Windows · Python 3.11 · Node.js 22
 
 ```powershell
 git clone --recurse-submodules https://github.com/lansunny/cutliner.git
@@ -112,6 +68,4 @@ python -m pip install -r requirements.txt -r requirements-agent.txt
 .\scripts\start-studio.ps1 -Database sqlite
 ```
 
-打开 [本地工作台](http://127.0.0.1:7861)。配置 Agent 请参考 [`.env.example`](.env.example)；准备视觉模型请参考 [模型脚本](experiments/video_grounding_local/prepare_models.py) 和 [模型依赖](requirements-models.txt)。
-
-</details>
+[打开本地工作台](http://127.0.0.1:7861) · [Agent 配置](.env.example) · [视觉模型](experiments/video_grounding_local/prepare_models.py) · [模型依赖](requirements-models.txt)

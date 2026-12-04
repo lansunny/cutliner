@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="625" viewBox="0 0 800 625" role="img" aria-labelledby="title desc">
+  <title id="title">一条指令如何改变剪辑</title>
+  <desc id="desc">当前指令、项目来源和原文证据先绑定到具体片段。版本与工具检查通过才提交。AG‑UI 把结果送回工作台。</desc>
+  <defs>
+    <linearGradient id="paper" x2="1" y2="1"><stop stop-color="#f0f7fc"/><stop offset="1" stop-color="#dceaf5"/></linearGradient>
+    <pattern id="lines" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0v22" fill="none" stroke="#5590b3" stroke-opacity=".15"/></pattern>
+    <pattern id="notch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v8" stroke="#aa6026" stroke-opacity=".45" stroke-width="3"/></pattern>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="5.7" refY="3.5" orient="auto" viewBox="0 0 7 7"><path d="M0 0l7 3.5L0 7z" fill="#386e90"/></marker>
+    <marker id="amber-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto" viewBox="0 0 6 6"><path d="M0 0l6 3L0 6z" fill="#8a502b"/></marker>
+    <style>
+      text{font-family:system-ui,'Microsoft YaHei','PingFang SC',sans-serif;fill:#18394e}
+      .title{font-size:45px;font-weight:740;letter-spacing:-.7px}
+      .label{font-size:22px;font-weight:700}
+      .small{font-size:17.5px;fill:#355b73}
+      .line{font:700 16px ui-monospace,Consolas,monospace;fill:#386682;letter-spacing:1px}
+      .code{font:16px ui-monospace,Consolas,monospace;fill:#2d5874}
+      .warning{font-size:16px;font-weight:650;fill:#753e21}
+      .request{font-size:23px;font-weight:650;fill:#f1f8fd}
+    </style>
+  </defs>
+  <rect width="800" height="625" rx="26" fill="url(#paper)"/>
+  <text x="35" y="43" class="line" text-anchor="start">CUTLINER   /   AGENT 执行</text><text x="35" y="100" class="title" text-anchor="start">一条指令如何改变剪辑</text>
+  <path d="M35 122H765" stroke="#85a7bf" opacity=".7"/>
+  <rect x="35" y="143" width="730" height="47" rx="8" fill="#183b54"/>
+  <path d="M52 158h22v15h-11l-6 5v-5h-5z" fill="none" stroke="#9cd6e8" stroke-width="1.7" stroke-linejoin="round"/>
+  <text x="86" y="174" class="request" text-anchor="start">示意 · 将对话片段的入点向后移</text>
+  <path d="M56 205v284" stroke="#8aa9bc" stroke-width="2"/>
+  <g fill="#fff" stroke="#477999" stroke-width="2">
+    <circle cx="56" cy="224" r="6"/><circle cx="56" cy="285" r="6"/><circle cx="56" cy="346" r="6"/><circle cx="56" cy="407" r="6"/>
+  </g>
+  <text x="76" y="231" class="label" text-anchor="start">项目会话</text><text x="76" y="253" class="small" text-anchor="start">原始指令与回复</text>
+  <text x="76" y="292" class="label" text-anchor="start">任务状态</text><text x="76" y="314" class="small" text-anchor="start">当前目标与约束</text>
+  <text x="76" y="353" class="label" text-anchor="start">片段档案</text><text x="76" y="375" class="small" text-anchor="start">片段对象与编辑记录</text>
+  <text x="76" y="414" class="label" text-anchor="start">Wiki</text><text x="76" y="436" class="small" text-anchor="start">回指原话与事件</text>
+  <path d="M74 442h-18q-20 0-20-20V236q0-12 14-12" stroke="#386e90" stroke-width="1.6" fill="none" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <path d="M36 358q0-12 14-12" stroke="#386e90" stroke-width="1.6" fill="none" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <path d="M240 224h30l20 25m-50 36h30l20-25m-50 86h30q14 0 14-14v-62l6-10" fill="none" stroke="#779bb2" stroke-width="1.6"/>
+  <circle cx="295" cy="255" r="5" fill="#386e90"/>
+  <path d="M288 190v48" fill="none" stroke="#386e90" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <path d="M302 255h27" fill="none" stroke="#386e90" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <path d="M334 226v232" stroke="#86aabd" stroke-width="1.5"/>
+  <circle cx="334" cy="255" r="5" fill="#215c89"/>
+  <circle cx="334" cy="322" r="5" fill="#215c89"/>
+  <circle cx="334" cy="390" r="5" fill="#215c89"/>
+  <text x="348" y="251" class="label" text-anchor="start">锁定执行依据</text><text x="348" y="275" class="small" text-anchor="start">对象 · 版本 · 原文</text>
+  <text x="348" y="318" class="label" text-anchor="start">分类工具提议</text><text x="348" y="342" class="small" text-anchor="start">先查证，再执行</text>
+  <text x="348" y="386" class="label" text-anchor="start">网关校验</text><text x="348" y="410" class="small" text-anchor="start">权限 · 参数 · 版本</text>
+  <path d="M334 456h31" stroke="#8a502b" stroke-width="1.6" fill="none" stroke-dasharray="4 4" marker-end="url(#amber-arrow)"/>
+  <text x="376" y="462" class="warning" text-anchor="start">冲突：不改时间线</text>
+  <rect x="539" y="214" width="226" height="276" rx="12" fill="#f8fcff" stroke="#8faec2"/>
+  <rect x="554" y="247" width="196" height="184" rx="7" fill="url(#lines)"/>
+  <path d="M334 427h167q12 0 12 9t11 9h14" fill="none" stroke="#386e90" stroke-width="1.7" marker-end="url(#arrow)"/>
+  <text x="554" y="244" class="label" text-anchor="start">提交前</text><text x="745" y="244" class="code" text-anchor="end">v12</text>
+  <text x="554" y="343" class="label" text-anchor="start">提交后</text><text x="745" y="343" class="code" text-anchor="end">v13</text>
+  <path d="M556 276h191m-191 99h191" stroke="#779bb2" stroke-opacity=".75"/>
+  <rect x="565" y="262" width="167" height="29" rx="4" fill="#a9d3ee" stroke="#386e90"/>
+  <rect x="565" y="361" width="48" height="29" rx="3" fill="url(#notch)" stroke="#916645" stroke-dasharray="4 3"/>
+  <rect x="614" y="361" width="118" height="29" rx="4" fill="#83dbce" stroke="#1c7068"/>
+  <path d="M565 255v43m167-43v43m-118 54v45m118-45v45" stroke="#275873" stroke-width="2"/>
+  <path d="M565 308h45m5-7v14" stroke="#916645" stroke-dasharray="4 4"/>
+  <text x="564" y="319" class="code" text-anchor="start">IN</text><text x="734" y="319" class="code" text-anchor="end">OUT</text>
+  <text x="614" y="415" class="code" text-anchor="start">IN′</text><text x="734" y="415" class="code" text-anchor="end">OUT</text>
+  <path d="M552 451h195" stroke="#91b1c4"/>
+  <path d="M568 468l6 6 12-12" stroke="#146a62" stroke-width="2.8" fill="none"/>
+  <text x="596" y="477" class="label" text-anchor="start">已提交</text>
+  <path d="M662 490v41q0 23-23 23H163q-14 0-14 13v4" fill="none" stroke="#386e90" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+  <rect x="35" y="510" width="374" height="38" rx="6" fill="#dbeaf5"/>
+  <text x="45" y="536" class="label" text-anchor="start">AG‑UI 回到工作台</text>
+  <rect x="35" y="564" width="248" height="40" rx="7" fill="#f8fcff" stroke="#87aabc"/>
+  <text x="53" y="590" class="small" text-anchor="start">版本 / 事件 / 回执</text>
+</svg>
