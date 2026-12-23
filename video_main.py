@@ -14,6 +14,7 @@ from mini_agent.video.neural_retriever import NeuralVideoRetriever, route_task
 from mini_agent.video.reader import VideoReader
 from mini_agent.video.schemas import VideoTaskSpec
 from mini_agent.video.task_planner import VideoTaskPlanner
+from mini_agent.video.visual_backend import MODELS, visual_model
 
 
 def save_json(run_dir: Path, filename: str, data: object):
@@ -84,7 +85,9 @@ async def main():
         print("当前模型无法执行该需求：", error)
         print("结果目录：", run_dir)
         return
-    print("模型路由：", {"visual": "QD-DETR视觉定位", "audio_visual": "本地声画事件定位", "hybrid": "QD-DETR＋声画事件定位"}[route])
+    label = MODELS[visual_model()] if route == "visual" else {
+        "audio_visual": "本地声画事件定位", "hybrid": "QD-DETR＋声画事件定位"}[route]
+    print("模型路由：", label)
     print("检索阶段不调用Qwen视觉粗筛；只在候选产生后由Agent审核。")
     save_json(run_dir, "retrieval_state.json", {"status": "running", "route": route})
     try:

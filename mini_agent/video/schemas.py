@@ -22,7 +22,7 @@ class VideoTaskSpec(VideoModel):
         description="event_activity时填写正向声画事件的标准英文类别；其余情况为空。不把具体台词、人物身份或否定条件降级成语音活动",
     )
     visual_query_en: str | None = Field(default=None, min_length=1, max_length=2000,
-        description="供英文CLIP/QD-DETR使用的准确英文视觉查询，保留可见属性、关系、动作和排除条件，不编造声音；完整需求仍在query")
+        description="供本地视觉定位器使用的准确英文视觉查询，保留可见属性、关系、动作和排除条件，不编造声音；完整需求仍在query")
     visual_search_hints_en: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=240)]] = Field(
         default_factory=list, max_length=2,
         description="只用于本地增加候选召回的英文线索，不是新增或替代的审核条件")
@@ -155,7 +155,7 @@ class ClipCandidate(VideoModel):
     anchor_frame_index: int | None = Field(default=None, ge=0)
     evidence_frame_indices: list[int] = Field(default_factory=list)
     observations: list[VideoFrameObservation] = Field(default_factory=list)
-    evidence_source: Literal["visual_observations", "qd_detr", "av_event", "hybrid_neural", "dialogue", "manual_range"] = "visual_observations"
+    evidence_source: Literal["visual_observations", "flashvtg", "qd_detr", "av_event", "hybrid_neural", "dialogue", "manual_range"] = "visual_observations"
     model_evidence: list[ModelIntervalEvidence] = Field(default_factory=list)
     retrieval_notes: list[str] = Field(default_factory=list)
     review_priority: int | None = Field(default=None, ge=1)

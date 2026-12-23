@@ -5,6 +5,8 @@ torch==2.6.0
 torchvision==0.21.0
 torchaudio==2.6.0
 numpy==1.26.4
+# UniVTG imports its video loader alongside the shared CLIP encoder.
+pandas>=2.1,<3
 ftfy==6.3.1
 easydict==1.13
 imageio-ffmpeg==0.7.0

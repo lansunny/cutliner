@@ -1,11 +1,10 @@
 """Download public inference weights only; no paid API or training data required."""
 
+import argparse
 import hashlib
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-
-import requests
 
 ROOT = Path(__file__).resolve().parent
 MODELS = [
@@ -33,6 +32,7 @@ def digest(path, algorithm):
 
 
 def download(spec):
+    import requests
     folder = ROOT / "weights"
     folder.mkdir(exist_ok=True)
     target = folder / spec["name"]
@@ -63,6 +63,22 @@ def download(spec):
     print(f"Verified {target.name}: {downloaded / 1e6:.1f} MB", flush=True)
 
 
+def main():
+    from prepare_flashvtg import prepare, DEFAULT_PYTHON
+    from mini_agent.video.visual_backend import MODELS as BACKENDS, visual_model
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", choices=tuple(BACKENDS), help="Defaults to CUTLINER_VISUAL_MODEL or flashvtg")
+    model = visual_model(parser.parse_args().model)
+    if model == "flashvtg":
+        if not DEFAULT_PYTHON.is_file():
+            raise SystemExit("Create the model environment first: docs/flashvtg.md")
+        download(next(spec for spec in MODELS if spec["name"] == "ViT-B-32.pt"))
+        prepare()
+    else:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(download, MODELS))
+
+
 if __name__ == "__main__":
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        list(pool.map(download, MODELS))
+    main()

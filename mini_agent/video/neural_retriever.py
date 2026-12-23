@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import math
 import os
 import subprocess
 from pathlib import Path
@@ -11,6 +12,7 @@ from mini_agent.video.boundary_refiner import LocalBoundaryRefiner
 from mini_agent.video.candidate_pool import finalize_refined_pool
 from mini_agent.video.job_control import terminate_process
 from mini_agent.video.schemas import ClipCandidate, ModelIntervalEvidence, VideoMetadata, VideoTaskSpec
+from mini_agent.video.visual_backend import visual_model
 
 
 def route_task(task: VideoTaskSpec):
@@ -28,7 +30,7 @@ def route_task(task: VideoTaskSpec):
             raise ValueError("声画检索需要明确的受支持事件类别")
         route = "hybrid" if task.requires_extra_visual_grounding else "audio_visual"
     if route in ("visual", "hybrid") and not task.visual_query_en:
-        raise ValueError("QD-DETR需要准确英文视觉查询，请通过任务解析或visual_query_en提供，不能静默使用中文替代")
+        raise ValueError("视觉定位需要准确英文查询，请通过任务解析或visual_query_en提供，不能静默使用中文替代")
     return route, classes
 
 
@@ -51,15 +53,23 @@ def audio_evidence_for_candidate(candidate: ClipCandidate, file_path: Path):
 
 class NeuralVideoRetriever:
     def __init__(self, python: Path = DEFAULT_PYTHON, top_k: int = 12, padding_seconds: float = 1., device="auto",
-                 refine_visual_boundaries: bool = True, *, visual_ranking="auto"):
+                 refine_visual_boundaries: bool = True, *, visual_ranking="auto", visual_model_override=None):
         self.python, self.top_k, self.padding_seconds, self.device = Path(python), top_k, padding_seconds, device
         self.refine_visual_boundaries = refine_visual_boundaries
         if visual_ranking not in {"auto", "legacy", "frame", "consensus"}:
             raise ValueError("Unknown visual ranking mode")
         self.visual_ranking = visual_ranking
+        self.visual_model_override = visual_model_override
 
-    async def retrieve(self, task: VideoTaskSpec, metadata: VideoMetadata, *, on_progress=None):
+    async def retrieve(self, task: VideoTaskSpec, metadata: VideoMetadata, *, on_progress=None,
+                       source_window=None, metrics=False):
         route, classes = route_task(task)
+        selected_model = visual_model(self.visual_model_override) if route == "visual" else "qd_detr"
+        start, end = (0., metadata.duration_seconds) if source_window is None else map(float, source_window)
+        if source_window is not None and (route != "visual" or not all(map(math.isfinite, (start, end)))
+                                           or not 0 <= start < end <= metadata.duration_seconds):
+            raise ValueError("无效的纯视觉检索时间范围")
+        duration = end - start
         initial_stat = metadata.file_path.stat()
         signature = {"path": str(metadata.file_path), "size": initial_stat.st_size, "mtime_ns": initial_stat.st_mtime_ns}
         av_tool = LocalAudioVisualEventTool.from_env() if classes else None
@@ -69,9 +79,10 @@ class NeuralVideoRetriever:
             raise FileNotFoundError(f"本地模型Python环境不存在：{self.python}")
         ranking = self.visual_ranking
         if ranking == "auto":
-            ranking = ("consensus" if task.visual_search_hints_en else "frame") if metadata.duration_seconds >= 60 else "legacy"
-        request = {"route": route, "video": str(metadata.file_path), "start_seconds": 0.,
-                   "duration_seconds": metadata.duration_seconds, "visual_query_en": task.visual_query_en,
+            ranking = ("consensus" if task.visual_search_hints_en else "frame") if duration >= 60 else "legacy"
+        request = {"route": route, "video": str(metadata.file_path), "start_seconds": start,
+                   "duration_seconds": duration, "source_duration_seconds": metadata.duration_seconds,
+                   "visual_query_en": task.visual_query_en, "visual_model": selected_model, "metrics": metrics,
                    "visual_search_hints_en": task.visual_search_hints_en if route == "visual" else [],
                    "visual_ranking": ranking if route == "visual" else "legacy",
                    "multi_context": route == "visual" and self.visual_ranking == "auto",
@@ -93,6 +104,8 @@ class NeuralVideoRetriever:
         elif refiner is not None:
             request["retain_candidate_reserve"] = True
         command = PROJECT/"experiments/neural_retrieval/retrieve_worker.py"
+        if route in ("visual", "hybrid"):
+            print(f"[本地模型] {route} coarse model: {selected_model} (fallback: explicit only)", flush=True)
         process = await asyncio.create_subprocess_exec(str(self.python), "-X", "utf8", str(command),
             cwd=str(command.parent), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -121,6 +134,8 @@ class NeuralVideoRetriever:
             if process.returncode:
                 raise RuntimeError("本地神经检索失败："+"\n".join(recent))
             result = json.loads(stdout.decode("utf-8"))
+            if route == "visual" and result["details"]["visual"].get("model") != selected_model:
+                raise RuntimeError("粗检索返回了非本轮指定模型的结果")
             for index, item in enumerate(result["predictions"], 1):
                 item.setdefault("candidate_id", f"neural_{index:04d}")
             if route == "visual" and self.refine_visual_boundaries and result["predictions"]:
@@ -147,7 +162,7 @@ class NeuralVideoRetriever:
                     "audio_constraints_preserved" if route != "visual" else "disabled_or_no_candidates"}
             result.pop("candidate_reserve", None)
             candidates = []
-            source = {"visual": "qd_detr", "audio_visual": "av_event", "hybrid": "hybrid_neural"}[route]
+            source = {"visual": selected_model, "audio_visual": "av_event", "hybrid": "hybrid_neural"}[route]
             for item in result["predictions"]:
                 lo, hi = max(0., item["start_seconds"]), min(metadata.duration_seconds, item["end_seconds"])
                 if lo < hi:

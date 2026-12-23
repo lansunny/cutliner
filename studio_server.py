@@ -43,6 +43,7 @@ from mini_agent.video.local_search import deliver_first_match
 from mini_agent.video.media_identity import file_version_status, media_id
 from mini_agent.video.job_control import checkpoint, run_sync
 from mini_agent.video.neural_retriever import NeuralVideoRetriever, route_task
+from mini_agent.video.visual_backend import visual_health
 from mini_agent.video import person_index
 from mini_agent.video.reader import VideoReader
 from mini_agent.video.schemas import ClipCandidate, ClipChoice, ClipSelection, VideoTaskSpec
@@ -1067,7 +1068,8 @@ class Handler(BaseHTTPRequestHandler):
                     if STORE:
                         with STORE.connection() as connection:
                             connection.execute("SELECT 1").fetchone()
-                    return self.send_json({"status": "ok", "database": STORE.backend if STORE else "legacy"})
+                    return self.send_json({"status": "ok", "database": STORE.backend if STORE else "legacy",
+                                           "visual_retrieval": visual_health()})
                 except Exception:
                     return self.send_json({"status": "unavailable", "error": "数据库暂不可用"}, 503)
             if parsed.path == "/api/bootstrap":
@@ -1436,6 +1438,7 @@ def main():
         JOB_MANAGER.restore()
         PROJECTS.recover()
         print(f"cutliner: http://127.0.0.1:{args.port} · {STORE.backend}", flush=True)
+        print(f"cutliner visual retrieval: {visual_health()}", flush=True)
         server.serve_forever()
     except KeyboardInterrupt:
         pass

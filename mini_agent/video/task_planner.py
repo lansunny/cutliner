@@ -53,7 +53,7 @@ class VideoTaskPlanner:
             "10. 用户要求说出某句话、台词含义或对话内容时为spoken_content，不能用男性/女性讲话代替具体台词条件；"
             "要求画外声、没有某声音、不支持的声音事件时为unsupported。以上两类audio_event_classes=[]，完整条件仍保留在query。"
             "对白同时要求画面、说话人身份或其他非文本条件时，requires_extra_visual_grounding=true。\n"
-            "11. visual_query_en填写准确英文视觉查询，供本地CLIP/QD-DETR使用。纯视觉需求保留可见动作、关系、外观及否定条件，"
+            "11. visual_query_en填写准确英文视觉查询，供本地视觉定位器使用。纯视觉需求保留可见动作、关系、外观及否定条件，"
             "不要将骑木马变成马嘶鸣或增加声音要求。声音任务只翻译可见子条件；完整声音与对白条件不得从query删除。\n"
             "12. event_activity还要求服装、特定人物、人物物体关系或额外动作时requires_extra_visual_grounding=true；"
             "只要求支持的发声事件及发声源可见时为false。声音类别明确为或关系时audio_match_mode=any，否则all；时序关系原样保留在query。\n"

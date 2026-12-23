@@ -182,13 +182,10 @@ def temporal_iou(first, second):
     return intersection / union if union > 0 else 0.0
 
 
-def locate(model, visual, text, text_mask, config, start, duration, device, *, window_batch=1, window_stride=None):
-    # The released model was trained on up to 150s; retain that scale and slide.
-    if window_batch < 1 or (window_stride is not None and window_stride < 1):
-        raise ValueError("The temporal window batch and stride must be positive")
-    cadence = float(config.clip_length)
-    maximum = min(75, int(config.max_v_l))
-    count = len(visual)
+def window_layout(count, max_v_l, window_stride=None):
+    if count < 1 or (window_stride is not None and window_stride < 1):
+        raise ValueError("The temporal feature count and stride must be positive")
+    maximum = min(75, int(max_v_l))
     if count <= maximum:
         starts = [0]
     else:
@@ -196,7 +193,15 @@ def locate(model, visual, text, text_mask, config, start, duration, device, *, w
         starts = list(range(0, count - maximum + 1, stride))
         if starts[-1] != count - maximum:
             starts.append(count - maximum)
-    length = min(count, maximum)
+    return min(count, maximum), starts
+
+
+def locate(model, visual, text, text_mask, config, start, duration, device, *, window_batch=1, window_stride=None):
+    # The released model was trained on up to 150s; retain that scale and slide.
+    if window_batch < 1:
+        raise ValueError("The temporal window batch must be positive")
+    cadence = float(config.clip_length)
+    length, starts = window_layout(len(visual), config.max_v_l, window_stride)
     begin = torch.arange(length, dtype=torch.float32) / length
     tef = torch.stack([begin, begin + 1.0 / length], dim=-1)
     proposals = []

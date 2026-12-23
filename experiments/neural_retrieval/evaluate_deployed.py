@@ -112,7 +112,7 @@ def run(args):
                 del frames
                 encoded_frames += len(times)
                 for case in cases:
-                    request = {"route": "visual", "video": str(source), "start_seconds": 0.,
+                    request = {"route": "visual", "visual_model": "qd_detr", "video": str(source), "start_seconds": 0.,
                         "duration_seconds": duration, "visual_query_en": case["query"], "top_k": 12,
                         "padding_seconds": 1., "device": device, "audio_event_classes": [], "audio_match_mode": "all"}
                     with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
