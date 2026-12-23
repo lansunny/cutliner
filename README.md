@@ -12,8 +12,7 @@
 
 ## 实机演示
 
-**《慕尼黑》 · 原片 2:43:50**<br>
-首次全片检索 **4:42** · 同片再搜 **20.5 秒** · 已建索引的成片案例 **2:25**
+**《慕尼黑》 · 原片 2:43:50**
 
 | 「一群男人围坐在桌边吃饭」 | 「一群人在花园里围着长桌吃饭」 |
 | :---: | :---: |
@@ -54,7 +53,7 @@
 
 ### 文字检索 · 画面、对白与声画
 
-<img src="docs/assets/cutliner-text-retrieval.zh.svg" alt="文字检索架构：CLIP 编码帧和查询；QD-DETR 预测区间，局部模型可重采样精修；对白匹配字幕时间戳，声画网络输出事件区间" width="100%">
+<img src="docs/assets/cutliner-text-retrieval.zh.svg" alt="文字检索架构：SlowFast 编码运动，CLIP 编码画面与查询，FlashVTG 定位原片区间；对白与声画事件分别走字幕索引和事件网络" width="100%">
 
 ### 人脸检索 · 片内人物索引
 
@@ -66,7 +65,7 @@
 
 | 模块 | 实现与源码 |
 | :--- | :--- |
-| **视觉定位** | CLIP ViT-B/32 编码画面与文本；QD-DETR 输出区间和相关度，部署局部模型后再精修并重排。<br>[检索路由](mini_agent/video/neural_retriever.py) · [模型衔接](experiments/neural_retrieval/retrieve_worker.py) · [边界精修](mini_agent/video/boundary_refiner.py) |
+| **视觉定位** | **FlashVTG**（QVHighlights）结合 SlowFast R-50 的运动特征与 CLIP ViT-B/32 的画面和文本特征，在重叠时间窗内定位片段。两路视频特征可复用，候选可进一步精修和重排。<br>[检索路由](mini_agent/video/neural_retriever.py) · [FlashVTG 推理](experiments/neural_retrieval/flashvtg_runtime.py) · [候选排序](experiments/neural_retrieval/retrieve_worker.py) · [边界精修](mini_agent/video/boundary_refiner.py) |
 | **声画与对白** | 声画特征定位受支持的事件；对白优先用字幕，可用 faster-whisper 补转录，再做文本模糊匹配。<br>[声画事件](mini_agent/video/audio_visual_events.py) · [对白索引](mini_agent/video/dialogue.py) |
 | **人物索引** | YuNet 检测、SFace 特征、镜头内跟踪和跨镜头归组；默认本地 CPU，可选 CUDA 索引。<br>[索引源码](mini_agent/video/person_index.py) · [使用配置](docs/person-index.md) · [CUDA 配置](docs/person-index-gpu.md) |
 | **Agent 与工具** | MAF 按阶段提供工具；网关核对绑定对象、入参及项目版本，批量编辑原子提交。<br>[工具执行图](mini_agent/video/edit_tools.py) · [写入网关](studio_tool_gateway.py) |
@@ -84,4 +83,4 @@ python -m pip install -r requirements.txt -r requirements-agent.txt
 .\scripts\start-studio.ps1 -Database sqlite
 ```
 
-[打开本地工作台](http://127.0.0.1:7861) · [Agent 配置](.env.example) · [视觉模型](experiments/video_grounding_local/prepare_models.py) · [模型依赖](requirements-models.txt)
+[打开本地工作台](http://127.0.0.1:7861) · [Agent 配置](.env.example) · [安装 FlashVTG](docs/flashvtg.md) · [模型依赖](requirements-models.txt)

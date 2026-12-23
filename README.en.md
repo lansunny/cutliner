@@ -12,8 +12,7 @@
 
 ## Live demo
 
-**Munich · 2:43:50 of source footage**<br>
-First whole-film search **4:42** · Follow-up search **20.5 sec** · One export from indexed footage **2:25**
+**Munich · 2:43:50 of source footage**
 
 | “Men sitting around a table eating” | “People eating at a long table in a garden” |
 | :---: | :---: |
@@ -54,7 +53,7 @@ Find people by screen-time share across the video. Co-appearances are indexed fo
 
 ### Text-based retrieval · Visual, dialogue, and audio
 
-<img src="docs/assets/cutliner-text-retrieval.en.svg" alt="Text-based retrieval: CLIP encodes frames and query tokens, QD-DETR predicts spans, and a local model can refine boundaries; dialogue matches timestamped subtitles and the audiovisual model locates events" width="100%">
+<img src="docs/assets/cutliner-text-retrieval.en.svg" alt="Text retrieval: FlashVTG combines SlowFast motion and CLIP image and text features to locate source intervals. Dialogue and audiovisual events use separate paths." width="100%">
 
 ### Face lookup · People within a video
 
@@ -66,7 +65,7 @@ Find people by screen-time share across the video. Co-appearances are indexed fo
 
 | Module | Implementation and source |
 | :--- | :--- |
-| **Visual grounding** | CLIP ViT-B/32 encodes frames and text. QD-DETR produces scored spans, with optional local boundary refinement and reranking. <br>[Search router](mini_agent/video/neural_retriever.py) · [Model pipeline](experiments/neural_retrieval/retrieve_worker.py) · [Boundary refiner](mini_agent/video/boundary_refiner.py) |
+| **Visual grounding** | **FlashVTG** (QVHighlights) locates moments in overlapping windows using SlowFast R-50 motion features and CLIP ViT-B/32 image and text features. Both video streams are cached. Local models can refine and rerank the results.<br>[Router](mini_agent/video/neural_retriever.py) · [FlashVTG inference](experiments/neural_retrieval/flashvtg_runtime.py) · [Ranking](experiments/neural_retrieval/retrieve_worker.py) · [Boundary refiner](mini_agent/video/boundary_refiner.py) |
 | **Audiovisual and dialogue** | Fused features locate supported events; dialogue search fuzzy-matches subtitles, with optional faster-whisper transcription. <br>[Events](mini_agent/video/audio_visual_events.py) · [Dialogue index](mini_agent/video/dialogue.py) |
 | **People index** | YuNet finds faces and SFace supplies matching features for within-shot tracking and cross-shot grouping. Local CPU by default, with an optional CUDA indexer. <br>[Indexer](mini_agent/video/person_index.py) · [Setup](docs/person-index.md) · [CUDA setup](docs/person-index-gpu.md) |
 | **Agent and tools** | MAF presents tools by stage. The gateway checks the bound target, arguments, and project revision before committing a batch atomically. <br>[Tool graph](mini_agent/video/edit_tools.py) · [Write gateway](studio_tool_gateway.py) |
@@ -84,4 +83,4 @@ python -m pip install -r requirements.txt -r requirements-agent.txt
 .\scripts\start-studio.ps1 -Database sqlite
 ```
 
-[Open the local workbench](http://127.0.0.1:7861) · [Agent configuration](.env.example) · [Visual models](experiments/video_grounding_local/prepare_models.py) · [Model dependencies](requirements-models.txt)
+[Open the local workbench](http://127.0.0.1:7861) · [Agent configuration](.env.example) · [Set up FlashVTG](docs/flashvtg.md#english) · [Model dependencies](requirements-models.txt)
